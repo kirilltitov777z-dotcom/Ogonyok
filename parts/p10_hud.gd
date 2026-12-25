@@ -163,7 +163,7 @@ func draw_slot_filled(sl, id):
 		txtc(x + w * 0.5, y + h * 0.80, nm, nfs, CREAM, false, 2)
 	else:
 		txtc(x + w * 0.5, y + h * 0.80, nm, nfs, Color(0.62, 0.55, 0.52), false, 2)
-		var cs = str(snapped(cd, 0.1)).replace(".", ",") + "с"
+		var cs = str(stepify(cd, 0.1)).replace(".", ",") + "с"
 		var cfs = int(clamp(round(19.0 * (m / 82.0)), 15.0, 34.0))
 		txtc(x + w * 0.5, y + h * 0.39, cs, cfs, CREAM, true, 3)
 

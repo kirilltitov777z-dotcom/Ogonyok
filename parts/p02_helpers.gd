@@ -120,11 +120,11 @@ func fmt_int(v):
 func fmt_num(n):
 	var v = float(n)
 	if v >= 1000000000.0:
-		return str(snapped(v / 1000000000.0, 0.01)).replace(".", ",") + " млрд"
+		return str(stepify(v / 1000000000.0, 0.01)).replace(".", ",") + " млрд"
 	if v >= 1000000.0:
-		return str(snapped(v / 1000000.0, 0.01)).replace(".", ",") + " млн"
+		return str(stepify(v / 1000000.0, 0.01)).replace(".", ",") + " млн"
 	if v >= 100000.0:
-		return str(snapped(v / 1000.0, 0.1)).replace(".", ",") + " тыс"
+		return str(stepify(v / 1000.0, 0.1)).replace(".", ",") + " тыс"
 	return fmt_int(int(floor(v)))
 
 

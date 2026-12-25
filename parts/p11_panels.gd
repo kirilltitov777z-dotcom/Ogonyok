@@ -118,7 +118,7 @@ func up_effect_text(idx):
 		if int(ups["cult"]) <= 0:
 			return "Сейчас: 0 культистов"
 		var itv = CULT_BASE / (1.0 + 0.22 * float(ups["cult"]))
-		return "Сейчас: " + str(cultist_count()) + " из 4, бросок каждые " + str(snapped(itv, 0.1)).replace(".", ",") + "с"
+		return "Сейчас: " + str(cultist_count()) + " из 4, бросок каждые " + str(stepify(itv, 0.1)).replace(".", ",") + "с"
 	return "Сейчас: +" + fmt_num(income_per_sec()) + " искр/с"
 
 
