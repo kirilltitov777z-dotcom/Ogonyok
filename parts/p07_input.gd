@@ -115,6 +115,23 @@ func _press(p):
 			else:
 				press_pos = Vector2(-9999, -9999)
 			return
+	# подхват предмета, который упал рядом с костром
+	var near_i = -1
+	var near_d = PICKUP_RADIUS
+	for ri in range(resting.size()):
+		var rd = p.distance_to(resting[ri]["pos"])
+		if rd <= near_d:
+			near_d = rd
+			near_i = ri
+	if near_i >= 0:
+		var rr0 = resting[near_i]
+		resting.remove(near_i)
+		var rc = rr0["pos"]
+		hold = {"id": int(rr0["item"]), "pos": rc, "slot": -1, "t": 0.0, "moved": false, "from": rc, "rest": true}
+		drag_vel = Vector2(0, 0)
+		last_pointer = p
+		last_ms = OS.get_ticks_msec()
+		play("pick")
 
 
 func _drag(p):
@@ -148,9 +165,11 @@ func _release(p):
 		if mode != 0 or tut_visible:
 			return
 		var id = int(h["id"])
+		var is_rest = bool(h.get("rest", false))
 		var fr = fire_radius_for_heat()
 		if p.distance_to(fire_pos()) < fr + 34.0:
-			slot_cd[id] = item_cooldown(id)
+			if not is_rest:
+				slot_cd[id] = item_cooldown(id)
 			thrown_total += 1
 			burn_fuel(id, fire_pos() + (p - fire_pos()) * 0.3)
 			play("throw")
@@ -158,21 +177,17 @@ func _release(p):
 		if not bool(h["moved"]) or drag_vel.length() < 280.0:
 			var from = h["from"]
 			var target = fire_pos() + Vector2(randf() * 2.0 - 1.0, randf() * 2.0 - 1.0) * fr * 0.35
-			slot_cd[id] = item_cooldown(id)
+			if not is_rest:
+				slot_cd[id] = item_cooldown(id)
 			thrown_total += 1
 			launch_item(id, from, target)
 			play("throw")
 			return
-		var vel = drag_vel * 0.85
-		if vel.length() > 1900.0:
-			vel = vel.normalized() * 1900.0
-		slot_cd[id] = item_cooldown(id)
+		var vel = hold_velocity(p)
+		if not is_rest:
+			slot_cd[id] = item_cooldown(id)
 		thrown_total += 1
-		flying.append({
-			"item": id, "pos": p, "vel": vel, "rot": 0.0,
-			"rot_v": (randf() * 2.0 - 1.0) * 9.0, "mult": 1.0,
-			"cult": false, "life": 0.0, "state": 0, "rest": 0.0
-		})
+		launch_aimed(id, p, vel)
 		play("throw")
 		return
 	if not was_down or mode != 0 or tut_visible:

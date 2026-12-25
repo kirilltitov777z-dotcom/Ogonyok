@@ -27,6 +27,7 @@ func _process(delta):
 			autosave_t = 0.0
 			save_game()
 	update_flying(delta)
+	update_resting(delta)
 	update_particles(delta)
 	update_floaters(delta)
 	update_rain_drops(delta)
@@ -38,6 +39,8 @@ func _process(delta):
 		shake_t = max(0.0, shake_t - delta)
 	if flash_t > 0.0:
 		flash_t = max(0.0, flash_t - delta)
+	if combo_flash > 0.0:
+		combo_flash = max(0.0, combo_flash - delta * 1.6)
 	if phase_pulse > 0.0:
 		phase_pulse = max(0.0, phase_pulse - delta * 1.4)
 	var sk_target = 1.0 if sun_active else 0.0
@@ -52,22 +55,115 @@ func _process(delta):
 	update()
 
 
-func update_flying(delta):
-	var fr = fire_radius_for_heat()
+func aim_assist(pos, vel):
+	# Автонаведение: лёгкая поправка только внутри конуса и на достаточной скорости.
+	var sp = vel.length()
+	if sp < AIM_MIN_SPEED:
+		return vel
+	var to = fire_pos() - pos
+	var dist = to.length()
+	if dist < 20.0:
+		return vel
+	var cone = deg2rad(aim_angle())
+	var ang = abs(vel.angle_to(to))
+	if ang > cone:
+		return vel
+	var fl = clamp(dist / 760.0, 0.42, 0.95)
+	var opt = Vector2(to.x / fl, to.y / fl - 0.5 * GRAV * fl)
+	var k = clamp(1.0 - AIM_CORRECTION * (ang / cone), AIM_MIN_CORRECTION, 1.0)
+	return vel.linear_interpolate(opt, k)
+
+
+func magnet_pull(pos, vel, delta):
+	# Мягкий магнит у костра: подтягивает только предметы, летящие к огню.
+	var to = fire_pos() - pos
+	var d = to.length()
+	var rad = magnet_radius()
+	if d < 1.0 or d >= rad:
+		return vel
+	var sp = vel.length()
+	if sp < 1.0:
+		return vel
+	var dirv = to / d
+	var ang = abs(vel.angle_to(dirv))
+	if ang > deg2rad(MAGNET_MAX_ANGLE_DEG):
+		return vel
+	var k = min(1.0, MAGNET_STRENGTH * (1.0 - d / rad) * delta)
+	return vel.linear_interpolate(dirv * sp, k)
+
+
+func preview_land_color(land, hit):
+	if hit:
+		return GREEN
+	var d = land.distance_to(fire_pos())
+	if d <= magnet_radius():
+		return GREEN
+	if d <= magnet_radius() * 2.2:
+		return GOLD
+	return RED
+
+
+func sim_throw(pos, vel):
+	# Расчёт траектории для пунктирного предпросмотра: те же шаги, что в полёте.
+	var path = [pos]
+	var p = pos
+	var v = vel
 	var gy = float(R.get("ground_y", DH - 140.0))
+	var br = burn_radius()
+	var hit = false
+	var land = pos
+	for i in range(TRAJ_MAX):
+		v = magnet_pull(p, v, TRAJ_DT)
+		v.y += GRAV * TRAJ_DT
+		p = p + v * TRAJ_DT
+		path.append(p)
+		if p.distance_to(fire_pos()) < br:
+			hit = true
+			land = p
+			break
+		if p.y >= gy - 6.0 and v.y > 0.0:
+			land = Vector2(p.x, gy - 6.0)
+			break
+		if p.x < -140.0 or p.x > DW + 140.0 or p.y > DH + 220.0:
+			land = p
+			break
+		land = p
+	var pts = []
+	var last = path.size() - 1
+	for k in range(TRAJ_POINTS):
+		var idx = int(round(float(k + 1) / float(TRAJ_POINTS + 1) * float(last)))
+		idx = int(clamp(idx, 1, last))
+		pts.append(path[idx])
+	return {"points": pts, "land": land, "hit": hit}
+
+
+func update_resting(delta):
+	for i in range(resting.size() - 1, -1, -1):
+		var r = resting[i]
+		r["life"] = float(r["life"]) + delta
+		r["fresh"] = min(0.25, float(r["fresh"]) + delta)
+		if float(r["life"]) >= REST_LIFE:
+			spawn_smoke(r["pos"], 2)
+			resting.remove(i)
+
+
+func update_flying(delta):
+	var br = burn_radius()
+	var gy = float(R.get("ground_y", DH - 140.0))
+	var mr = magnet_radius()
 	for i in range(flying.size() - 1, -1, -1):
 		var f = flying[i]
 		f["life"] = float(f["life"]) + delta
 		var p = f["pos"]
 		if int(f["state"]) == 0:
-			var v = f["vel"]
+			var v = magnet_pull(p, f["vel"], delta)
 			v.y += GRAV * delta
 			f["vel"] = v
 			p = p + v * delta
 			f["pos"] = p
 			f["rot"] = float(f["rot"]) + float(f["rot_v"]) * delta
-			if p.distance_to(fire_pos()) < fr * 0.9 + 12.0:
-				burn_fuel(int(f["item"]), p, float(f["mult"]))
+			if p.distance_to(fire_pos()) < br:
+				burn_fuel(int(f["item"]), p, float(f["mult"]), bool(f.get("combo", true)))
 				flying.remove(i)
 				continue
 			if p.y >= gy - 6.0 and v.y > 0.0:
@@ -76,10 +172,22 @@ func update_flying(delta):
 				v.x = v.x * 0.55
 				f["vel"] = v
 				if abs(v.y) < 120.0:
+					var cok = bool(f.get("combo", true))
+					if cok:
+						combo_miss()
+					var it_id = int(f["item"])
+					if it_id >= 0 and f["pos"].distance_to(fire_pos()) <= mr:
+						# Упало рядом с костром — полежит и даст себя подобрать
+						resting.append({"item": it_id, "pos": f["pos"], "life": 0.0, "fresh": 0.0})
+						flying.remove(i)
+						play("pick", -4.0)
+						continue
 					f["state"] = 1
 					f["rest"] = 0.0
 					f["vel"] = Vector2(0.0, 0.0)
 			if p.x < -140.0 or p.x > DW + 140.0 or p.y > DH + 220.0:
+				if bool(f.get("combo", true)):
+					combo_miss()
 				flying.remove(i)
 				continue
 		else:

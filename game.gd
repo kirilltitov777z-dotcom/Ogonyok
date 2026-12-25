@@ -199,6 +199,26 @@ var cursor_tex_grab = null
 var touch_visible = false
 var touch_pos = Vector2(0, 0)
 var touch_fade = 0.0
+
+# умный бросок: автонаведение, магнит у костра, отдых предметов, комбо
+const AIM_ANGLE_DEG = 25.0
+const AIM_MIN_SPEED = 350.0
+const AIM_CORRECTION = 0.55
+const AIM_MIN_CORRECTION = 0.35
+const MAGNET_RADIUS = 60.0
+const MAGNET_STRENGTH = 12.0
+const MAGNET_MAX_ANGLE_DEG = 60.0
+const TRAJ_POINTS = 5
+const TRAJ_DT = 0.02
+const TRAJ_MAX = 120
+const REST_LIFE = 2.4
+const PICKUP_RADIUS = 46.0
+const COMBO_HITS = 3
+const COMBO_MULT = 1.2
+var resting = []
+var combo = 0
+var combo_armed = false
+var combo_flash = 0.0
 # ---------------- шрифты, текст, примитивы ----------------
 
 func fsnap(sz):
@@ -620,8 +640,12 @@ func do_rebirth():
 	rain_k = 0.0
 	stop_rain_sound()
 	flying = []
+	resting = []
 	particles = []
 	floaters = []
+	combo = 0
+	combo_armed = false
+	combo_flash = 0.0
 	hold = null
 	pointer_down = false
 	cult_t = 0.0
@@ -805,7 +829,40 @@ func fire_ratio():
 	return clamp(heat / 16000.0, 0.0, 1.0)
 
 
-func apply_burn(h, s, pos):
+func burn_radius():
+	return fire_radius_for_heat() * 0.9 + 12.0
+
+
+func magnet_radius():
+	return MAGNET_RADIUS
+
+
+func aim_angle():
+	return AIM_ANGLE_DEG
+
+
+func combo_miss():
+	combo = 0
+	combo_armed = false
+
+
+func apply_burn(h, s, pos, combo_ok=true):
+	if combo_ok:
+		if combo_armed:
+			# заряженное комбо тратится на этот бросок: +20% искр
+			s *= COMBO_MULT
+			combo = 0
+			combo_armed = false
+			combo_flash = 1.0
+			add_floater("×1,2 искр", pos + Vector2(0.0, -52.0), GOLD)
+			spawn_burst(pos, 6, [GOLD, CREAM], 140.0)
+		else:
+			combo += 1
+			if combo >= COMBO_HITS:
+				combo_armed = true
+				combo_flash = 1.0
+				add_floater("КОМБО ×1,2!", pos + Vector2(0.0, -52.0), GOLD)
+				spawn_burst(pos, 6, [GOLD, CREAM], 140.0)
 	heat = min(HEAT_CAP, heat + h)
 	if heat > max_heat_run:
 		max_heat_run = heat
@@ -827,16 +884,16 @@ func apply_burn(h, s, pos):
 	play("burn" + str(randi() % 3))
 
 
-func burn_fuel(item_idx, pos, mult=1.0):
+func burn_fuel(item_idx, pos, mult=1.0, combo_ok=true):
 	if item_idx < 0:
 		var h = (7.0 + 7.0 * float(phase)) * mult * heat_mult()
 		var s = (2.0 + 2.0 * float(phase)) * mult * spark_mult()
-		apply_burn(h, s, pos)
+		apply_burn(h, s, pos, combo_ok)
 		return
 	var it = ITEMS[item_idx]
 	var h2 = float(it["heat"]) * heat_mult() * mult
 	var s2 = float(it["sparks"]) * spark_mult() * mult
-	apply_burn(h2, s2, pos)
+	apply_burn(h2, s2, pos, combo_ok)
 
 
 func launch_item(item_idx, from, target, mult=1.0, cult=false):
@@ -847,7 +904,18 @@ func launch_item(item_idx, from, target, mult=1.0, cult=false):
 	flying.append({
 		"item": item_idx, "pos": from, "vel": v,
 		"rot": randf() * TAU, "rot_v": (randf() * 2.0 - 1.0) * 8.0,
-		"mult": mult, "cult": cult, "life": 0.0, "state": 0, "rest": 0.0
+		"mult": mult, "cult": cult, "life": 0.0, "state": 0, "rest": 0.0,
+		"combo": not cult
+	})
+
+
+func launch_aimed(item_idx, from, vel, mult=1.0, cult=false):
+	# Запуск с готовой скоростью — для смаха с автонаведением и подхвата с земли.
+	flying.append({
+		"item": item_idx, "pos": from, "vel": vel,
+		"rot": randf() * TAU, "rot_v": (randf() * 2.0 - 1.0) * 9.0,
+		"mult": mult, "cult": cult, "life": 0.0, "state": 0, "rest": 0.0,
+		"combo": not cult
 	})
 
 
@@ -1641,6 +1709,23 @@ func _press(p):
 			else:
 				press_pos = Vector2(-9999, -9999)
 			return
+	# подхват предмета, который упал рядом с костром
+	var near_i = -1
+	var near_d = PICKUP_RADIUS
+	for ri in range(resting.size()):
+		var rd = p.distance_to(resting[ri]["pos"])
+		if rd <= near_d:
+			near_d = rd
+			near_i = ri
+	if near_i >= 0:
+		var rr0 = resting[near_i]
+		resting.remove(near_i)
+		var rc = rr0["pos"]
+		hold = {"id": int(rr0["item"]), "pos": rc, "slot": -1, "t": 0.0, "moved": false, "from": rc, "rest": true}
+		drag_vel = Vector2(0, 0)
+		last_pointer = p
+		last_ms = OS.get_ticks_msec()
+		play("pick")
 
 
 func _drag(p):
@@ -1674,9 +1759,11 @@ func _release(p):
 		if mode != 0 or tut_visible:
 			return
 		var id = int(h["id"])
+		var is_rest = bool(h.get("rest", false))
 		var fr = fire_radius_for_heat()
 		if p.distance_to(fire_pos()) < fr + 34.0:
-			slot_cd[id] = item_cooldown(id)
+			if not is_rest:
+				slot_cd[id] = item_cooldown(id)
 			thrown_total += 1
 			burn_fuel(id, fire_pos() + (p - fire_pos()) * 0.3)
 			play("throw")
@@ -1684,21 +1771,17 @@ func _release(p):
 		if not bool(h["moved"]) or drag_vel.length() < 280.0:
 			var from = h["from"]
 			var target = fire_pos() + Vector2(randf() * 2.0 - 1.0, randf() * 2.0 - 1.0) * fr * 0.35
-			slot_cd[id] = item_cooldown(id)
+			if not is_rest:
+				slot_cd[id] = item_cooldown(id)
 			thrown_total += 1
 			launch_item(id, from, target)
 			play("throw")
 			return
-		var vel = drag_vel * 0.85
-		if vel.length() > 1900.0:
-			vel = vel.normalized() * 1900.0
-		slot_cd[id] = item_cooldown(id)
+		var vel = hold_velocity(p)
+		if not is_rest:
+			slot_cd[id] = item_cooldown(id)
 		thrown_total += 1
-		flying.append({
-			"item": id, "pos": p, "vel": vel, "rot": 0.0,
-			"rot_v": (randf() * 2.0 - 1.0) * 9.0, "mult": 1.0,
-			"cult": false, "life": 0.0, "state": 0, "rest": 0.0
-		})
+		launch_aimed(id, p, vel)
 		play("throw")
 		return
 	if not was_down or mode != 0 or tut_visible:
@@ -1786,6 +1869,7 @@ func _process(delta):
 			autosave_t = 0.0
 			save_game()
 	update_flying(delta)
+	update_resting(delta)
 	update_particles(delta)
 	update_floaters(delta)
 	update_rain_drops(delta)
@@ -1797,6 +1881,8 @@ func _process(delta):
 		shake_t = max(0.0, shake_t - delta)
 	if flash_t > 0.0:
 		flash_t = max(0.0, flash_t - delta)
+	if combo_flash > 0.0:
+		combo_flash = max(0.0, combo_flash - delta * 1.6)
 	if phase_pulse > 0.0:
 		phase_pulse = max(0.0, phase_pulse - delta * 1.4)
 	var sk_target = 1.0 if sun_active else 0.0
@@ -1811,22 +1897,115 @@ func _process(delta):
 	update()
 
 
-func update_flying(delta):
-	var fr = fire_radius_for_heat()
+func aim_assist(pos, vel):
+	# Автонаведение: лёгкая поправка только внутри конуса и на достаточной скорости.
+	var sp = vel.length()
+	if sp < AIM_MIN_SPEED:
+		return vel
+	var to = fire_pos() - pos
+	var dist = to.length()
+	if dist < 20.0:
+		return vel
+	var cone = deg2rad(aim_angle())
+	var ang = abs(vel.angle_to(to))
+	if ang > cone:
+		return vel
+	var fl = clamp(dist / 760.0, 0.42, 0.95)
+	var opt = Vector2(to.x / fl, to.y / fl - 0.5 * GRAV * fl)
+	var k = clamp(1.0 - AIM_CORRECTION * (ang / cone), AIM_MIN_CORRECTION, 1.0)
+	return vel.linear_interpolate(opt, k)
+
+
+func magnet_pull(pos, vel, delta):
+	# Мягкий магнит у костра: подтягивает только предметы, летящие к огню.
+	var to = fire_pos() - pos
+	var d = to.length()
+	var rad = magnet_radius()
+	if d < 1.0 or d >= rad:
+		return vel
+	var sp = vel.length()
+	if sp < 1.0:
+		return vel
+	var dirv = to / d
+	var ang = abs(vel.angle_to(dirv))
+	if ang > deg2rad(MAGNET_MAX_ANGLE_DEG):
+		return vel
+	var k = min(1.0, MAGNET_STRENGTH * (1.0 - d / rad) * delta)
+	return vel.linear_interpolate(dirv * sp, k)
+
+
+func preview_land_color(land, hit):
+	if hit:
+		return GREEN
+	var d = land.distance_to(fire_pos())
+	if d <= magnet_radius():
+		return GREEN
+	if d <= magnet_radius() * 2.2:
+		return GOLD
+	return RED
+
+
+func sim_throw(pos, vel):
+	# Расчёт траектории для пунктирного предпросмотра: те же шаги, что в полёте.
+	var path = [pos]
+	var p = pos
+	var v = vel
 	var gy = float(R.get("ground_y", DH - 140.0))
+	var br = burn_radius()
+	var hit = false
+	var land = pos
+	for i in range(TRAJ_MAX):
+		v = magnet_pull(p, v, TRAJ_DT)
+		v.y += GRAV * TRAJ_DT
+		p = p + v * TRAJ_DT
+		path.append(p)
+		if p.distance_to(fire_pos()) < br:
+			hit = true
+			land = p
+			break
+		if p.y >= gy - 6.0 and v.y > 0.0:
+			land = Vector2(p.x, gy - 6.0)
+			break
+		if p.x < -140.0 or p.x > DW + 140.0 or p.y > DH + 220.0:
+			land = p
+			break
+		land = p
+	var pts = []
+	var last = path.size() - 1
+	for k in range(TRAJ_POINTS):
+		var idx = int(round(float(k + 1) / float(TRAJ_POINTS + 1) * float(last)))
+		idx = int(clamp(idx, 1, last))
+		pts.append(path[idx])
+	return {"points": pts, "land": land, "hit": hit}
+
+
+func update_resting(delta):
+	for i in range(resting.size() - 1, -1, -1):
+		var r = resting[i]
+		r["life"] = float(r["life"]) + delta
+		r["fresh"] = min(0.25, float(r["fresh"]) + delta)
+		if float(r["life"]) >= REST_LIFE:
+			spawn_smoke(r["pos"], 2)
+			resting.remove(i)
+
+
+func update_flying(delta):
+	var br = burn_radius()
+	var gy = float(R.get("ground_y", DH - 140.0))
+	var mr = magnet_radius()
 	for i in range(flying.size() - 1, -1, -1):
 		var f = flying[i]
 		f["life"] = float(f["life"]) + delta
 		var p = f["pos"]
 		if int(f["state"]) == 0:
-			var v = f["vel"]
+			var v = magnet_pull(p, f["vel"], delta)
 			v.y += GRAV * delta
 			f["vel"] = v
 			p = p + v * delta
 			f["pos"] = p
 			f["rot"] = float(f["rot"]) + float(f["rot_v"]) * delta
-			if p.distance_to(fire_pos()) < fr * 0.9 + 12.0:
-				burn_fuel(int(f["item"]), p, float(f["mult"]))
+			if p.distance_to(fire_pos()) < br:
+				burn_fuel(int(f["item"]), p, float(f["mult"]), bool(f.get("combo", true)))
 				flying.remove(i)
 				continue
 			if p.y >= gy - 6.0 and v.y > 0.0:
@@ -1835,10 +2014,22 @@ func update_flying(delta):
 				v.x = v.x * 0.55
 				f["vel"] = v
 				if abs(v.y) < 120.0:
+					var cok = bool(f.get("combo", true))
+					if cok:
+						combo_miss()
+					var it_id = int(f["item"])
+					if it_id >= 0 and f["pos"].distance_to(fire_pos()) <= mr:
+						# Упало рядом с костром — полежит и даст себя подобрать
+						resting.append({"item": it_id, "pos": f["pos"], "life": 0.0, "fresh": 0.0})
+						flying.remove(i)
+						play("pick", -4.0)
+						continue
 					f["state"] = 1
 					f["rest"] = 0.0
 					f["vel"] = Vector2(0.0, 0.0)
 			if p.x < -140.0 or p.x > DW + 140.0 or p.y > DH + 220.0:
+				if bool(f.get("combo", true)):
+					combo_miss()
 				flying.remove(i)
 				continue
 		else:
@@ -1992,6 +2183,7 @@ func _draw():
 	draw_fire()
 	draw_particles_layer()
 	draw_flying_items()
+	draw_resting()
 	draw_rain_layer()
 	draw_floaters()
 	draw_hud()
@@ -2193,6 +2385,14 @@ func draw_fire():
 		var ey = base.y + 6.0 + 2.0 * sin(float(i) * 2.2)
 		var ea = 0.55 + 0.35 * sin(t * 5.0 + float(i) * 1.7)
 		draw_circle(Vector2(ex, ey), 4.0 + 1.5 * sin(float(i)), Color(1.0, 0.55, 0.18, clamp(ea, 0.2, 1.0)))
+	if combo_armed:
+		# заряженное комбо: золотое кольцо вокруг костра
+		var cp = 0.5 + 0.5 * sin(t * 6.0)
+		var cr = fr * 1.28 + 8.0 + 4.0 * cp
+		draw_arc(fire_pos(), cr, 0.0, TAU, 40, Color(1.0, 0.86, 0.42, 0.45 + 0.35 * cp), 4.0, true)
+		for ci in range(4):
+			var ca = t * 1.8 + float(ci) * TAU / 4.0
+			draw_circle(fire_pos() + Vector2(cos(ca), sin(ca)) * cr, 4.0, Color(1.0, 0.92, 0.55, 0.9))
 
 
 func draw_particles_layer():
@@ -2252,6 +2452,54 @@ func draw_floaters():
 		txtc(float(f["pos"].x), y, String(f["text"]), sz, Color(c.r, c.g, c.b, clamp(a, 0.0, 1.0)), true, 3)
 
 
+func draw_resting():
+	for r in resting:
+		var p = r["pos"]
+		var id = int(r["item"])
+		var life = float(r["life"])
+		var left = clamp(1.0 - life / REST_LIFE, 0.0, 1.0)
+		var pop = clamp(float(r["fresh"]) / 0.18, 0.0, 1.0)
+		var sc = 0.62 * (0.72 + 0.28 * pop)
+		# тёплое свечение и тающая дуга-таймер
+		var gl = 0.14 + 0.08 * sin(t * 4.0 + p.x * 0.03)
+		draw_circle(p + Vector2(0.0, 2.0), 26.0 + 3.0 * sin(t * 5.0 + p.x * 0.05), Color(1.0, 0.66, 0.24, gl))
+		draw_circle(p + Vector2(0.0, 4.0), 15.0, Color(0.0, 0.0, 0.0, 0.25))
+		draw_arc(p + Vector2(0.0, 8.0), 22.0, -PI * 0.5, -PI * 0.5 + TAU, 28, Color(0.0, 0.0, 0.0, 0.35), 5.0, true)
+		draw_arc(p + Vector2(0.0, 8.0), 22.0, -PI * 0.5, -PI * 0.5 + TAU * left, 28, Color(1.0, 0.82, 0.38, 0.85), 4.0, true)
+		draw_item_shape(id, p + Vector2(0.0, -2.0), 0.0, sc)
+		if left < 0.45:
+			# искорка-подсказка: предмет скоро исчезнет
+			var bl = 0.5 + 0.5 * sin(t * 8.0 + p.x * 0.1)
+			draw_circle(p + Vector2(18.0, -22.0), 3.0, Color(1.0, 0.9, 0.55, 0.4 + 0.5 * bl))
+
+
+func hold_velocity(p):
+	var vel = drag_vel * 0.85
+	if vel.length() > 1900.0:
+		vel = vel.normalized() * 1900.0
+	return aim_assist(p, vel)
+
+
+func draw_trajectory_preview(p, vel):
+	var sim = sim_throw(p, vel)
+	var pts = sim["points"]
+	var land = sim["land"]
+	var hit = bool(sim["hit"])
+	var col = preview_land_color(land, hit)
+	for i in range(pts.size()):
+		var k = float(i + 1) / float(pts.size())
+		var q = pts[i]
+		var rad = 3.0 + 2.5 * (1.0 - k)
+		draw_circle(q, rad + 2.0, Color(0.05, 0.04, 0.08, 0.45))
+		draw_circle(q, rad, Color(1.0, 0.88, 0.55, 0.35 + 0.45 * k))
+	var pulse = 0.5 + 0.5 * sin(t * 9.0)
+	draw_arc(land, 15.0 + 3.0 * pulse, 0.0, TAU, 24, Color(col.r, col.g, col.b, 0.85), 3.0, true)
+	draw_circle(land, 6.0, Color(col.r, col.g, col.b, 0.9))
+	if hit:
+		draw_line(land + Vector2(-9.0, 0.0), land + Vector2(9.0, 0.0), Color(col.r, col.g, col.b, 0.9), 2.5, true)
+		draw_line(land + Vector2(0.0, -9.0), land + Vector2(0.0, 9.0), Color(col.r, col.g, col.b, 0.9), 2.5, true)
+
+
 func draw_hold():
 	if hold == null:
 		return
@@ -2260,12 +2508,7 @@ func draw_hold():
 	var fr = fire_radius_for_heat()
 	var in_fire = p.distance_to(fire_pos()) < fr + 34.0
 	if pointer_down and bool(hold["moved"]) and not in_fire:
-		var vel = drag_vel * 0.85
-		if vel.length() > 1900.0:
-			vel = vel.normalized() * 1900.0
-		var tip = p + vel * 0.22
-		draw_line(p, tip, Color(1.0, 0.86, 0.5, 0.55), 4.0, true)
-		draw_circle(tip, 6.0, Color(1.0, 0.86, 0.5, 0.8))
+		draw_trajectory_preview(p, hold_velocity(p))
 	if in_fire:
 		draw_circle(fire_pos(), fr * 1.15 + 6.0, Color(1.0, 0.82, 0.4, 0.18))
 	draw_circle(p, 36.0, Color(0.0, 0.0, 0.0, 0.25))
@@ -2407,6 +2650,30 @@ func draw_slots():
 			var next_id = unlocked_cnt + (i - vis.size())
 			if next_id < ITEMS.size():
 				draw_slot_locked(R["slots"][i], next_id)
+	draw_combo_badge()
+
+
+func draw_combo_badge():
+	if combo <= 0 and not combo_armed and combo_flash <= 0.0:
+		return
+	var bar = R["slots_bar"]
+	var w = 96.0
+	var h = 36.0
+	var x = bar.position.x
+	var y = bar.position.y - 44.0
+	var fl = clamp(combo_flash, 0.0, 1.0)
+	var armed = combo_armed
+	var bg = Color(0.10, 0.075, 0.14, 0.92).linear_interpolate(Color(0.46, 0.26, 0.08, 0.97), fl)
+	var edge = Color(1.0, 0.80, 0.32, 0.55).linear_interpolate(Color(1.0, 0.94, 0.62, 1.0), fl)
+	if armed:
+		var bp = 0.5 + 0.5 * sin(t * 7.0)
+		edge = edge.linear_interpolate(CREAM, 0.35 + 0.35 * bp)
+	if fl > 0.0:
+		draw_circle(Vector2(x + w * 0.5, y + h * 0.5), w * 0.5 + 14.0 * fl, Color(1.0, 0.86, 0.45, 0.16 * fl))
+	rrb(x, y, w, h, h * 0.5, bg, edge, 2.5)
+	var label = "КОМБО ×1,2" if armed else "СЕРИЯ " + str(combo) + "/" + str(COMBO_HITS)
+	var fs = fit_sz(label, w - 14.0, FONT_SMALL, 10, true)
+	txtc(x + w * 0.5, y + h * 0.5 - 1.0, label, fs, CREAM.linear_interpolate(GOLD, 0.45 + 0.55 * fl), true)
 
 
 func draw_slot_filled(sl, id):
@@ -3128,6 +3395,10 @@ func cursor_state_for(p):
 			if R["slots"][i].has_point(p) and i < vis.size() and float(slot_cd[int(vis[i])]) <= 0.0:
 				return "grab"
 		return "default"
+	# предмет, упавший рядом с костром, можно подобрать
+	for r in resting:
+		if p.distance_to(r["pos"]) <= PICKUP_RADIUS:
+			return "grab"
 	return "spark"
 
 

@@ -135,6 +135,30 @@ func draw_slots():
 			var next_id = unlocked_cnt + (i - vis.size())
 			if next_id < ITEMS.size():
 				draw_slot_locked(R["slots"][i], next_id)
+	draw_combo_badge()
+
+
+func draw_combo_badge():
+	if combo <= 0 and not combo_armed and combo_flash <= 0.0:
+		return
+	var bar = R["slots_bar"]
+	var w = 96.0
+	var h = 36.0
+	var x = bar.position.x
+	var y = bar.position.y - 44.0
+	var fl = clamp(combo_flash, 0.0, 1.0)
+	var armed = combo_armed
+	var bg = Color(0.10, 0.075, 0.14, 0.92).linear_interpolate(Color(0.46, 0.26, 0.08, 0.97), fl)
+	var edge = Color(1.0, 0.80, 0.32, 0.55).linear_interpolate(Color(1.0, 0.94, 0.62, 1.0), fl)
+	if armed:
+		var bp = 0.5 + 0.5 * sin(t * 7.0)
+		edge = edge.linear_interpolate(CREAM, 0.35 + 0.35 * bp)
+	if fl > 0.0:
+		draw_circle(Vector2(x + w * 0.5, y + h * 0.5), w * 0.5 + 14.0 * fl, Color(1.0, 0.86, 0.45, 0.16 * fl))
+	rrb(x, y, w, h, h * 0.5, bg, edge, 2.5)
+	var label = "КОМБО ×1,2" if armed else "СЕРИЯ " + str(combo) + "/" + str(COMBO_HITS)
+	var fs = fit_sz(label, w - 14.0, FONT_SMALL, 10, true)
+	txtc(x + w * 0.5, y + h * 0.5 - 1.0, label, fs, CREAM.linear_interpolate(GOLD, 0.45 + 0.55 * fl), true)
 
 
 func draw_slot_filled(sl, id):

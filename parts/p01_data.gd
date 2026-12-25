@@ -199,3 +199,23 @@ var cursor_tex_grab = null
 var touch_visible = false
 var touch_pos = Vector2(0, 0)
 var touch_fade = 0.0
+
+# умный бросок: автонаведение, магнит у костра, отдых предметов, комбо
+const AIM_ANGLE_DEG = 25.0
+const AIM_MIN_SPEED = 350.0
+const AIM_CORRECTION = 0.55
+const AIM_MIN_CORRECTION = 0.35
+const MAGNET_RADIUS = 60.0
+const MAGNET_STRENGTH = 12.0
+const MAGNET_MAX_ANGLE_DEG = 60.0
+const TRAJ_POINTS = 5
+const TRAJ_DT = 0.02
+const TRAJ_MAX = 120
+const REST_LIFE = 2.4
+const PICKUP_RADIUS = 46.0
+const COMBO_HITS = 3
+const COMBO_MULT = 1.2
+var resting = []
+var combo = 0
+var combo_armed = false
+var combo_flash = 0.0

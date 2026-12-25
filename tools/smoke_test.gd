@@ -43,8 +43,12 @@ func reset_run():
 	g.mode = 0
 	g.pending_rebirth = false
 	g.flying = []
+	g.resting = []
 	g.particles = []
 	g.floaters = []
+	g.combo = 0
+	g.combo_armed = false
+	g.combo_flash = 0.0
 	g.hold = null
 	g.pointer_down = false
 	g.tut_visible = false
@@ -307,6 +311,144 @@ func run():
 	g.burn_fuel(-1, g.fire_pos())
 	check(g.heat > h1 and g.sparks > s1, "unknown fuel still burns for small gain")
 
+	# умный бросок: наведение, магнит, предпросмотр, отдых, комбо
+	reset_run()
+	g._resized()
+	yield(self, "idle_frame")
+	check(C.has("AIM_ANGLE_DEG") and near(float(C["AIM_ANGLE_DEG"]), 25.0, 0.01) and C.has("MAGNET_RADIUS") and near(float(C["MAGNET_RADIUS"]), 60.0, 0.01) and C.has("COMBO_HITS") and int(C["COMBO_HITS"]) == 3 and C.has("COMBO_MULT") and near(float(C["COMBO_MULT"]), 1.2, 0.001), "smart throw constants set")
+	var fp = g.fire_pos()
+	var pos_a = g.R["fire_pos"] + Vector2(-300.0, -200.0)
+	var base_a = (fp - pos_a).angle()
+	var raw_ok = Vector2(600.0 * cos(base_a + deg2rad(8.0)), 600.0 * sin(base_a + deg2rad(8.0)))
+	var raw_sim = g.sim_throw(pos_a, raw_ok)
+	check(not bool(raw_sim["hit"]), "an 8 degree off flick misses on raw physics")
+	var fixed_v = g.aim_assist(pos_a, raw_ok)
+	var fixed_sim = g.sim_throw(pos_a, fixed_v)
+	check(fixed_v != raw_ok and bool(fixed_sim["hit"]), "aim assist turns a near miss inside the cone into a hit")
+	var far_ang = base_a + deg2rad(40.0)
+	var far_v = Vector2(600.0 * cos(far_ang), 600.0 * sin(far_ang))
+	check(g.aim_assist(pos_a, far_v) == far_v, "aim assist ignores flicks outside the 25 degree cone")
+	var slow_ang = base_a + deg2rad(5.0)
+	var slow_v = Vector2(200.0 * cos(slow_ang), 200.0 * sin(slow_ang))
+	check(g.aim_assist(pos_a, slow_v) == slow_v, "aim assist ignores weak flicks under min speed")
+	var spot_v = Vector2(600.0 * cos(base_a), 600.0 * sin(base_a))
+	var center_v = g.aim_assist(pos_a, spot_v)
+	check(center_v != spot_v and bool(g.sim_throw(pos_a, center_v)["hit"]), "a flick straight at the fire is shaped into a guaranteed hit")
+	check(raw_sim.has("points") and raw_sim.has("land") and raw_sim.has("hit") and raw_sim["points"].size() == 5, "trajectory preview returns 5 dots, landing point and hit flag")
+	check(g.preview_land_color(fp + Vector2(10.0, 0.0), false) == g.GREEN and g.preview_land_color(fp + Vector2(10.0, 0.0), true) == g.GREEN, "landing marker is green inside the fire or magnet zone")
+	check(g.preview_land_color(fp + Vector2(95.0, 0.0), false) == g.GOLD and g.preview_land_color(fp + Vector2(400.0, 0.0), false) == g.RED, "landing marker is gold near the fire and red far away")
+	var mp = fp + Vector2(40.0, 0.0)
+	var away_v = Vector2(500.0, 0.0)
+	check(g.magnet_pull(mp, away_v, 0.02) == away_v, "magnet ignores items flying away from the fire")
+	var near_v = Vector2(500.0 * cos(deg2rad(30.0)), 500.0 * sin(deg2rad(30.0)))
+	var pulled = g.magnet_pull(mp, near_v, 0.02)
+	check(pulled != near_v and abs(pulled.length() - near_v.length()) < 0.01, "magnet bends approaching items and keeps their speed")
+	var far_from_fire = fp + Vector2(200.0, 0.0)
+	var toward_v = Vector2(-500.0, 0.0)
+	check(g.magnet_pull(far_from_fire, toward_v, 0.02) == toward_v, "magnet does nothing beyond its radius")
+	var flip_pos = Vector2(420.0, 450.0)
+	var flip_v = Vector2(543.78, -253.57)
+	var raw_hit = false
+	var p_manual = flip_pos
+	var v_manual = flip_v
+	var gy_m = float(g.R["ground_y"]) - 6.0
+	for si in range(120):
+		v_manual = Vector2(v_manual.x, v_manual.y + g.GRAV * 0.02)
+		p_manual = p_manual + v_manual * 0.02
+		if p_manual.distance_to(fp) < g.burn_radius():
+			raw_hit = true
+			break
+		if p_manual.y >= gy_m and v_manual.y > 0.0:
+			break
+	check(not raw_hit and bool(g.sim_throw(flip_pos, flip_v)["hit"]), "magnet flips a near miss into a fire hit")
+
+	# предметы, упавшие рядом с костром, отдыхают и подбираются
+	reset_run()
+	g._resized()
+	yield(self, "idle_frame")
+	g.heat = 12.0
+	var gy = float(g.R["ground_y"])
+	var rpos = Vector2(fp.x, gy - 6.0)
+	g.flying.append({"item": 2, "pos": rpos, "vel": Vector2(0.0, 50.0), "rot": 0.0, "rot_v": 0.0, "mult": 1.0, "cult": false, "life": 0.0, "state": 0, "rest": 0.0, "combo": true})
+	for si in range(8):
+		g.update_flying(0.02)
+	check(g.flying.size() == 0 and g.resting.size() == 1 and int(g.resting[0]["item"]) == 2, "a missed item landing near the fire rests on the ground")
+	check(g.cursor_state_for(rpos) == "grab", "hovering a resting item shows the grab cursor")
+	var rid = int(g.resting[0]["item"])
+	var rpos2 = g.resting[0]["pos"]
+	var th_rest = g.thrown_total
+	g._press(rpos2)
+	check(g.hold != null and bool(g.hold["rest"]) and int(g.hold["slot"]) == -1 and int(g.hold["id"]) == rid and g.resting.size() == 0, "tapping a resting item picks it up")
+	g._release(rpos2)
+	check(g.hold == null and g.flying.size() == 1 and g.thrown_total == th_rest + 1 and float(g.slot_cd[rid]) <= 0.0, "releasing a picked item throws it without touching slot cooldown")
+	g.flying = []
+	g.resting.append({"item": 0, "pos": Vector2(fp.x + 10.0, gy - 6.0), "life": 0.0, "fresh": 0.1})
+	var rp3 = Vector2(fp.x + 10.0, gy - 6.0)
+	g._press(rp3)
+	g._drag(rp3 + Vector2(-80.0, -60.0))
+	g._release(rp3 + Vector2(-80.0, -60.0))
+	check(g.hold == null and g.flying.size() == 1 and float(g.slot_cd[0]) <= 0.0 and g.thrown_total == th_rest + 2, "resting item can be flicked away without cooldown")
+	g.flying = []
+	g.resting.append({"item": 1, "pos": rpos, "life": 0.0, "fresh": 0.0})
+	g.update_resting(float(C["REST_LIFE"]) + 0.01)
+	check(g.resting.size() == 0, "resting item disappears after its rest time")
+
+	# комбо серии попаданий
+	reset_run()
+	g._resized()
+	yield(self, "idle_frame")
+	var s_c0 = g.sparks
+	g.burn_fuel(2, g.fire_pos())
+	check(g.combo == 1 and not g.combo_armed and near(g.sparks - s_c0, 3.0 * g.spark_mult(), 0.01), "first hit starts the combo at 1")
+	g.burn_fuel(2, g.fire_pos())
+	check(g.combo == 2 and not g.combo_armed, "second hit builds the combo")
+	g.burn_fuel(2, g.fire_pos())
+	check(g.combo == 3 and g.combo_armed and near(g.combo_flash, 1.0, 0.001), "third hit arms the spark bonus")
+	var s_cult = g.sparks
+	g.burn_fuel(2, g.fire_pos(), 1.0, false)
+	check(g.combo_armed and near(g.sparks - s_cult, 3.0 * g.spark_mult(), 0.01), "cultist burn does not consume an armed combo")
+	var s_c1 = g.sparks
+	g.burn_fuel(2, g.fire_pos())
+	check(g.combo == 0 and not g.combo_armed and near(g.sparks - s_c1, 3.0 * g.spark_mult() * 1.2, 0.01), "armed combo adds 20 percent sparks and resets")
+	g.burn_fuel(2, g.fire_pos())
+	g.burn_fuel(2, g.fire_pos())
+	var s_c2 = g.sparks
+	g.burn_fuel(2, g.fire_pos(), 1.0, false)
+	check(g.combo == 2 and not g.combo_armed and near(g.sparks - s_c2, 3.0 * g.spark_mult(), 0.01), "cultist throws leave the combo untouched")
+	var gy2 = float(g.R["ground_y"])
+	g.flying.append({"item": 2, "pos": Vector2(120.0, gy2 - 6.0), "vel": Vector2(0.0, 50.0), "rot": 0.0, "rot_v": 0.0, "mult": 1.0, "cult": false, "life": 0.0, "state": 0, "rest": 0.0, "combo": true})
+	for si in range(4):
+		g.update_flying(0.02)
+	check(g.combo == 0 and not g.combo_armed and g.flying.size() >= 1 and g.resting.size() == 0, "a missed throw resets the combo")
+	g.flying = []
+	g.combo = 2
+	g.flying.append({"item": 2, "pos": Vector2(120.0, gy2 - 6.0), "vel": Vector2(0.0, 50.0), "rot": 0.0, "rot_v": 0.0, "mult": 1.0, "cult": true, "life": 0.0, "state": 0, "rest": 0.0, "combo": false})
+	for si in range(4):
+		g.update_flying(0.02)
+	check(g.combo == 2, "cultist miss does not reset the player combo")
+	g.flying = []
+	g.launch_item(2, Vector2(300.0, 300.0), g.fire_pos())
+	g.launch_item(2, Vector2(300.0, 300.0), g.fire_pos(), 1.0, true)
+	g.launch_aimed(2, Vector2(300.0, 300.0), Vector2(100.0, -200.0))
+	g.launch_aimed(2, Vector2(300.0, 300.0), Vector2(100.0, -200.0), 1.0, true)
+	check(g.flying.size() == 4 and bool(g.flying[0]["combo"]) and not bool(g.flying[1]["combo"]) and bool(g.flying[2]["combo"]) and not bool(g.flying[3]["combo"]), "player throws count for combo, cultist throws do not")
+	g.flying = []
+	# дождь не притягивается магнитом и не создаёт лежащих предметов
+	g.rain_k = 1.0
+	g.rain_state = 2
+	for si in range(10):
+		g.update_rain_drops(0.05)
+	check(g.flying.size() == 0 and g.resting.size() == 0 and g.rain_drops.size() > 0, "rain drops ignore the magnet and never become rest items")
+	g.rain_k = 0.0
+	g.rain_state = 0
+	reset_run()
+	g._resized()
+	yield(self, "idle_frame")
+	g._press(center(g.R["slots"][0]))
+	g._drag(g.fire_pos())
+	g._release(g.fire_pos())
+	check(g.combo == 1 and g.burns_total == 1, "instant burn by dragging counts toward the combo")
+
 	# этапы
 	g.heat = 39.0
 	g.update_phase()
@@ -473,6 +615,14 @@ func run():
 	g.do_rebirth()
 	check(int(g.ups["heat"]) == 2 and near(g.sparks, 60.0, 0.01), "Legacy relic grants starting heat level and sparks")
 	check(g.embers == 1, "second rebirth pays embers again")
+	reset_run()
+	g.combo = 2
+	g.combo_armed = true
+	g.combo_flash = 0.5
+	g.resting.append({"item": 0, "pos": g.fire_pos() + Vector2(0.0, 50.0), "life": 0.0, "fresh": 0.0})
+	g.max_heat_run = 800.0
+	g.embers = 0
+	check(g.do_rebirth() and g.combo == 0 and not g.combo_armed and near(g.combo_flash, 0.0, 0.0001) and g.resting.size() == 0, "rebirth clears combo and resting items")
 
 	# сохранение и загрузка
 	g.sparks = 12345.5
@@ -720,7 +870,21 @@ func run():
 	g.toast_t = 0.0
 	for i in range(20):
 		g._process(0.02)
+	g.hold = {"id": 2, "pos": Vector2(520.0, 380.0), "slot": 0, "t": 0.2, "moved": true, "from": Vector2(520.0, 380.0)}
+	g.pointer_down = true
+	g.drag_vel = Vector2(300.0, -500.0)
+	g.combo = 2
+	g.combo_armed = true
+	g.combo_flash = 1.0
+	g.resting.append({"item": 1, "pos": g.fire_pos() + Vector2(0.0, 56.0), "life": 0.6, "fresh": 0.2})
+	g.update()
 	yield(self, "idle_frame")
+	g.hold = null
+	g.pointer_down = false
+	g.resting = []
+	g.combo = 0
+	g.combo_armed = false
+	g.combo_flash = 0.0
 
 	if df.file_exists("user://ogonyok.cfg"):
 		df.remove("user://ogonyok.cfg")

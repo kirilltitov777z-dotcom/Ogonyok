@@ -15,6 +15,7 @@ func _draw():
 	draw_fire()
 	draw_particles_layer()
 	draw_flying_items()
+	draw_resting()
 	draw_rain_layer()
 	draw_floaters()
 	draw_hud()
@@ -216,6 +217,14 @@ func draw_fire():
 		var ey = base.y + 6.0 + 2.0 * sin(float(i) * 2.2)
 		var ea = 0.55 + 0.35 * sin(t * 5.0 + float(i) * 1.7)
 		draw_circle(Vector2(ex, ey), 4.0 + 1.5 * sin(float(i)), Color(1.0, 0.55, 0.18, clamp(ea, 0.2, 1.0)))
+	if combo_armed:
+		# заряженное комбо: золотое кольцо вокруг костра
+		var cp = 0.5 + 0.5 * sin(t * 6.0)
+		var cr = fr * 1.28 + 8.0 + 4.0 * cp
+		draw_arc(fire_pos(), cr, 0.0, TAU, 40, Color(1.0, 0.86, 0.42, 0.45 + 0.35 * cp), 4.0, true)
+		for ci in range(4):
+			var ca = t * 1.8 + float(ci) * TAU / 4.0
+			draw_circle(fire_pos() + Vector2(cos(ca), sin(ca)) * cr, 4.0, Color(1.0, 0.92, 0.55, 0.9))
 
 
 func draw_particles_layer():
@@ -275,6 +284,54 @@ func draw_floaters():
 		txtc(float(f["pos"].x), y, String(f["text"]), sz, Color(c.r, c.g, c.b, clamp(a, 0.0, 1.0)), true, 3)
 
 
+func draw_resting():
+	for r in resting:
+		var p = r["pos"]
+		var id = int(r["item"])
+		var life = float(r["life"])
+		var left = clamp(1.0 - life / REST_LIFE, 0.0, 1.0)
+		var pop = clamp(float(r["fresh"]) / 0.18, 0.0, 1.0)
+		var sc = 0.62 * (0.72 + 0.28 * pop)
+		# тёплое свечение и тающая дуга-таймер
+		var gl = 0.14 + 0.08 * sin(t * 4.0 + p.x * 0.03)
+		draw_circle(p + Vector2(0.0, 2.0), 26.0 + 3.0 * sin(t * 5.0 + p.x * 0.05), Color(1.0, 0.66, 0.24, gl))
+		draw_circle(p + Vector2(0.0, 4.0), 15.0, Color(0.0, 0.0, 0.0, 0.25))
+		draw_arc(p + Vector2(0.0, 8.0), 22.0, -PI * 0.5, -PI * 0.5 + TAU, 28, Color(0.0, 0.0, 0.0, 0.35), 5.0, true)
+		draw_arc(p + Vector2(0.0, 8.0), 22.0, -PI * 0.5, -PI * 0.5 + TAU * left, 28, Color(1.0, 0.82, 0.38, 0.85), 4.0, true)
+		draw_item_shape(id, p + Vector2(0.0, -2.0), 0.0, sc)
+		if left < 0.45:
+			# искорка-подсказка: предмет скоро исчезнет
+			var bl = 0.5 + 0.5 * sin(t * 8.0 + p.x * 0.1)
+			draw_circle(p + Vector2(18.0, -22.0), 3.0, Color(1.0, 0.9, 0.55, 0.4 + 0.5 * bl))
+
+
+func hold_velocity(p):
+	var vel = drag_vel * 0.85
+	if vel.length() > 1900.0:
+		vel = vel.normalized() * 1900.0
+	return aim_assist(p, vel)
+
+
+func draw_trajectory_preview(p, vel):
+	var sim = sim_throw(p, vel)
+	var pts = sim["points"]
+	var land = sim["land"]
+	var hit = bool(sim["hit"])
+	var col = preview_land_color(land, hit)
+	for i in range(pts.size()):
+		var k = float(i + 1) / float(pts.size())
+		var q = pts[i]
+		var rad = 3.0 + 2.5 * (1.0 - k)
+		draw_circle(q, rad + 2.0, Color(0.05, 0.04, 0.08, 0.45))
+		draw_circle(q, rad, Color(1.0, 0.88, 0.55, 0.35 + 0.45 * k))
+	var pulse = 0.5 + 0.5 * sin(t * 9.0)
+	draw_arc(land, 15.0 + 3.0 * pulse, 0.0, TAU, 24, Color(col.r, col.g, col.b, 0.85), 3.0, true)
+	draw_circle(land, 6.0, Color(col.r, col.g, col.b, 0.9))
+	if hit:
+		draw_line(land + Vector2(-9.0, 0.0), land + Vector2(9.0, 0.0), Color(col.r, col.g, col.b, 0.9), 2.5, true)
+		draw_line(land + Vector2(0.0, -9.0), land + Vector2(0.0, 9.0), Color(col.r, col.g, col.b, 0.9), 2.5, true)
+
+
 func draw_hold():
 	if hold == null:
 		return
@@ -283,12 +340,7 @@ func draw_hold():
 	var fr = fire_radius_for_heat()
 	var in_fire = p.distance_to(fire_pos()) < fr + 34.0
 	if pointer_down and bool(hold["moved"]) and not in_fire:
-		var vel = drag_vel * 0.85
-		if vel.length() > 1900.0:
-			vel = vel.normalized() * 1900.0
-		var tip = p + vel * 0.22
-		draw_line(p, tip, Color(1.0, 0.86, 0.5, 0.55), 4.0, true)
-		draw_circle(tip, 6.0, Color(1.0, 0.86, 0.5, 0.8))
+		draw_trajectory_preview(p, hold_velocity(p))
 	if in_fire:
 		draw_circle(fire_pos(), fr * 1.15 + 6.0, Color(1.0, 0.82, 0.4, 0.18))
 	draw_circle(p, 36.0, Color(0.0, 0.0, 0.0, 0.25))

@@ -165,8 +165,12 @@ func do_rebirth():
 	rain_k = 0.0
 	stop_rain_sound()
 	flying = []
+	resting = []
 	particles = []
 	floaters = []
+	combo = 0
+	combo_armed = false
+	combo_flash = 0.0
 	hold = null
 	pointer_down = false
 	cult_t = 0.0
@@ -350,7 +354,40 @@ func fire_ratio():
 	return clamp(heat / 16000.0, 0.0, 1.0)
 
 
-func apply_burn(h, s, pos):
+func burn_radius():
+	return fire_radius_for_heat() * 0.9 + 12.0
+
+
+func magnet_radius():
+	return MAGNET_RADIUS
+
+
+func aim_angle():
+	return AIM_ANGLE_DEG
+
+
+func combo_miss():
+	combo = 0
+	combo_armed = false
+
+
+func apply_burn(h, s, pos, combo_ok=true):
+	if combo_ok:
+		if combo_armed:
+			# заряженное комбо тратится на этот бросок: +20% искр
+			s *= COMBO_MULT
+			combo = 0
+			combo_armed = false
+			combo_flash = 1.0
+			add_floater("×1,2 искр", pos + Vector2(0.0, -52.0), GOLD)
+			spawn_burst(pos, 6, [GOLD, CREAM], 140.0)
+		else:
+			combo += 1
+			if combo >= COMBO_HITS:
+				combo_armed = true
+				combo_flash = 1.0
+				add_floater("КОМБО ×1,2!", pos + Vector2(0.0, -52.0), GOLD)
+				spawn_burst(pos, 6, [GOLD, CREAM], 140.0)
 	heat = min(HEAT_CAP, heat + h)
 	if heat > max_heat_run:
 		max_heat_run = heat
@@ -372,16 +409,16 @@ func apply_burn(h, s, pos):
 	play("burn" + str(randi() % 3))
 
 
-func burn_fuel(item_idx, pos, mult=1.0):
+func burn_fuel(item_idx, pos, mult=1.0, combo_ok=true):
 	if item_idx < 0:
 		var h = (7.0 + 7.0 * float(phase)) * mult * heat_mult()
 		var s = (2.0 + 2.0 * float(phase)) * mult * spark_mult()
-		apply_burn(h, s, pos)
+		apply_burn(h, s, pos, combo_ok)
 		return
 	var it = ITEMS[item_idx]
 	var h2 = float(it["heat"]) * heat_mult() * mult
 	var s2 = float(it["sparks"]) * spark_mult() * mult
-	apply_burn(h2, s2, pos)
+	apply_burn(h2, s2, pos, combo_ok)
 
 
 func launch_item(item_idx, from, target, mult=1.0, cult=false):
@@ -392,7 +429,18 @@ func launch_item(item_idx, from, target, mult=1.0, cult=false):
 	flying.append({
 		"item": item_idx, "pos": from, "vel": v,
 		"rot": randf() * TAU, "rot_v": (randf() * 2.0 - 1.0) * 8.0,
-		"mult": mult, "cult": cult, "life": 0.0, "state": 0, "rest": 0.0
+		"mult": mult, "cult": cult, "life": 0.0, "state": 0, "rest": 0.0,
+		"combo": not cult
+	})
+
+
+func launch_aimed(item_idx, from, vel, mult=1.0, cult=false):
+	# Запуск с готовой скоростью — для смаха с автонаведением и подхвата с земли.
+	flying.append({
+		"item": item_idx, "pos": from, "vel": vel,
+		"rot": randf() * TAU, "rot_v": (randf() * 2.0 - 1.0) * 9.0,
+		"mult": mult, "cult": cult, "life": 0.0, "state": 0, "rest": 0.0,
+		"combo": not cult
 	})
 
 
