@@ -1,0 +1,677 @@
+extends SceneTree
+
+# Дымовой тест ОГОНЬКА v1.0 для CI.
+# Запуск: godot --headless -s tools/smoke_test.gd
+
+const UP_KINDS_T = ["heat", "sparks", "burn", "hands", "cult", "income"]
+const RELIC_IDS_T = ["soul", "gold", "hearth", "ash", "legacy"]
+
+var fails = 0
+var g = null
+var C = {}
+
+
+func check(cond, what):
+	if cond:
+		print("SMOKE ok: " + what)
+	else:
+		fails += 1
+		print("SMOKE FAIL: " + what)
+
+
+func _init():
+	call_deferred("run")
+
+
+func center(r):
+	return r.position + r.size * 0.5
+
+
+func rect_in(r, b):
+	return r.position.x >= b.position.x - 0.01 and r.position.y >= b.position.y - 0.01 and r.end.x <= b.end.x + 0.01 and r.end.y <= b.end.y + 0.01
+
+
+func rects_overlap(a, b):
+	return a.position.x < b.end.x and a.end.x > b.position.x and a.position.y < b.end.y and a.end.y > b.position.y
+
+
+func near(a, b, eps=0.001):
+	return abs(float(a) - float(b)) <= eps
+
+
+func reset_run():
+	g.mode = 0
+	g.pending_rebirth = false
+	g.flying = []
+	g.particles = []
+	g.floaters = []
+	g.hold = null
+	g.pointer_down = false
+	g.tut_visible = false
+	g.tut_page = 0
+	g.tut_done = true
+	g.sparks = 0.0
+	g.sparks_earned_run = 0.0
+	g.heat = 12.0
+	g.max_heat_run = 12.0
+	g.phase = 0
+	g.max_phase_run = 0
+	g.embers = 0
+	g.sun_done = false
+	g.sun_active = false
+	g.sun_cd = 0.0
+	g.sun_k = 0.0
+	g.rain_state = 0
+	g.rain_cd = 999.0
+	g.rain_t = 0.0
+	g.rain_k = 0.0
+	g.cult_t = 0.0
+	g.cult_next = 0
+	g.banner_t = 0.0
+	g.banner_text = ""
+	g.banner_sub = ""
+	g.toast_t = 0.0
+	g.toast_text = ""
+	g.thrown_total = 0
+	g.burns_total = 0
+	g.shake_t = 0.0
+	g.flash_t = 0.0
+	for k in UP_KINDS_T:
+		g.ups[k] = 0
+	for r in RELIC_IDS_T:
+		g.relics[r] = 0
+	for i in range(g.ITEMS.size()):
+		g.slot_cd[i] = 0.0
+
+
+func check_layout(w, h, label):
+	g.DW = w
+	g.DH = h
+	g.compute_layout()
+	var full = Rect2(0, 0, w, h)
+	var portrait = w < h
+	check(g.portrait_mode == portrait, label + ": orientation flag")
+	var hd = g.R["header"]
+	var ok_head = rect_in(g.R["sparks_chip"], hd) and rect_in(g.R["sound"], hd) and rect_in(g.R["ember_chip"], hd)
+	ok_head = ok_head and rect_in(g.R["phase_bar"], hd) and rect_in(g.R["btn_up"], hd) and rect_in(g.R["btn_reb"], hd)
+	ok_head = ok_head and not rects_overlap(g.R["sparks_chip"], g.R["ember_chip"])
+	ok_head = ok_head and not rects_overlap(g.R["ember_chip"], g.R["phase_bar"])
+	ok_head = ok_head and not rects_overlap(g.R["sparks_chip"], g.R["phase_bar"])
+	ok_head = ok_head and not rects_overlap(g.R["phase_bar"], g.R["btn_up"])
+	ok_head = ok_head and not rects_overlap(g.R["btn_up"], g.R["btn_reb"])
+	ok_head = ok_head and not rects_overlap(g.R["btn_reb"], g.R["sound"])
+	if not portrait:
+		ok_head = ok_head and g.R["btn_reb"].end.x <= g.R["sound"].position.x - 4.0
+	else:
+		ok_head = ok_head and g.R["ember_chip"].end.x <= g.R["sound"].position.x - 8.0
+		ok_head = ok_head and g.R["phase_bar"].end.y <= g.R["btn_up"].position.y + 0.01
+	check(ok_head, label + ": header chips and buttons fit without overlap")
+
+	var gy = float(g.R["ground_y"])
+	var bar = g.R["slots_bar"]
+	var ok_game = rect_in(bar, full) and g.R["slots"].size() == 6
+	for i in range(6):
+		ok_game = ok_game and rect_in(g.R["slots"][i], bar)
+		for j in range(i):
+			ok_game = ok_game and not rects_overlap(g.R["slots"][i], g.R["slots"][j])
+	ok_game = ok_game and bar.position.y >= gy + 10.0
+	ok_game = ok_game and abs(g.R["fire_base"].y - gy) <= 12.0
+	ok_game = ok_game and g.R["fire_pos"].y > hd.end.y + 120.0 and g.R["fire_pos"].y < bar.position.y - 40.0
+	ok_game = ok_game and g.R["sun"].x < w and g.R["moon"].x < w and g.R["sun"].y > hd.end.y + 40.0
+	check(ok_game, label + ": game field, fire and 6 slots fit")
+
+	var up = g.R["panel"]
+	var ok_up = rect_in(up, full) and rect_in(g.R["close"], up)
+	ok_up = ok_up and g.R["up_cards"].size() == 6 and g.R["up_btns"].size() == 6
+	for i in range(6):
+		var c = g.R["up_cards"][i]
+		var b = g.R["up_btns"][i]
+		ok_up = ok_up and rect_in(c, up) and rect_in(b, c)
+		for j in range(i):
+			ok_up = ok_up and not rects_overlap(c, g.R["up_cards"][j])
+		ok_up = ok_up and not rects_overlap(b, g.R["close"])
+	check(ok_up, label + ": 6 upgrade cards and buttons fit")
+
+	var rb = g.R["reb_panel"]
+	var ok_rb = rect_in(rb, full) and rect_in(g.R["reb_close"], rb) and rect_in(g.R["reb_chip"], rb) and rect_in(g.R["rebirth_btn"], rb)
+	ok_rb = ok_rb and not rects_overlap(g.R["reb_close"], g.R["reb_chip"])
+	ok_rb = ok_rb and not rects_overlap(g.R["reb_chip"], g.R["rebirth_btn"]) and not rects_overlap(g.R["reb_close"], g.R["rebirth_btn"])
+	ok_rb = ok_rb and g.R["reb_cards"].size() == 5 and g.R["reb_btns"].size() == 5
+	for i in range(5):
+		var rc = g.R["reb_cards"][i]
+		var b2 = g.R["reb_btns"][i]
+		ok_rb = ok_rb and rect_in(rc, rb) and rect_in(b2, rc)
+		for j in range(i):
+			ok_rb = ok_rb and not rects_overlap(rc, g.R["reb_cards"][j])
+		ok_rb = ok_rb and not rects_overlap(rc, g.R["rebirth_btn"]) and not rects_overlap(rc, g.R["reb_chip"])
+	check(ok_rb, label + ": rebirth summary, 5 relic cards and buttons fit")
+
+	var tp = g.R["tut_panel"]
+	var tb = g.R["tut_btn"]
+	check(rect_in(tp, full) and rect_in(tb, tp), label + ": tutorial panel and button fit")
+
+
+func run():
+	var df = Directory.new()
+	if df.file_exists("user://ogonyok.cfg"):
+		df.remove("user://ogonyok.cfg")
+	var scene = load("res://main.tscn")
+	check(scene != null, "main.tscn loaded")
+	if scene == null:
+		quit(1)
+		return
+	g = scene.instance()
+	get_root().add_child(g)
+	yield(self, "idle_frame")
+	yield(self, "idle_frame")
+
+	check(g != null and g.has_method("buy_upgrade"), "game script attached")
+	C = g.get_script().get_script_constant_map()
+	check(C.has("VERSION_TEXT") and String(C["VERSION_TEXT"]) == "v1.0", "version is v1.0")
+	check(C.has("BASE_HEAT") and near(float(C["BASE_HEAT"]), 12.0) and C.has("SUN_GOAL") and near(float(C["SUN_GOAL"]), 16000.0), "core constants set")
+	check(C.has("PHASE_NAMES") and C["PHASE_NAMES"].size() == 6 and String(C["PHASE_NAMES"][5]) == "Солнце", "six stages with the Sun finale")
+	check(C.has("ITEMS") and C["ITEMS"].size() == 9 and C.has("RELICS") and C["RELICS"].size() == 5, "9 fuels and 5 relics defined")
+	check(g.has_font, "Nunito and RubikBubbles fonts imported")
+	check(g.mode == 0 and g.tut_visible and g.tut_page == 0 and not g.tut_done, "new game starts on the fire with tutorial")
+	check(near(g.heat, 12.0, 0.01) and near(g.sparks, 0.0, 0.01) and g.phase == 0, "fresh start values")
+	check(g.visible_items().size() == 3 and g.item_unlocked(0) and g.item_unlocked(2) and not g.item_unlocked(3), "only three basic fuels are visible at start")
+
+	# никаких внешних ссылок в исходнике игры
+	var gf = File.new()
+	var no_links = gf.open("res://game.gd", File.READ) == OK
+	if no_links:
+		var gsrc = gf.get_as_text().to_lower()
+		no_links = gsrc.find("github") < 0 and gsrc.find("http") < 0 and gsrc.find("discord") < 0 and gsrc.find("t.me") < 0
+		gf.close()
+	check(no_links, "game source has no external links")
+
+	# звук
+	var sfx_keys = ["throw", "pick", "click", "burn0", "burn1", "burn2", "deny", "buy", "relic", "phase", "win", "rebirth", "sunrise", "thunder", "rain", "bgm"]
+	var keys_ok = true
+	for sk in sfx_keys:
+		if not g.sfx.has(sk) or g.sfx[sk] == null or not (g.sfx[sk] is AudioStreamSample):
+			keys_ok = false
+			continue
+		var st = g.sfx[sk]
+		if int(st.data.size()) < 1000 or int(st.mix_rate) < 11025 or int(st.format) != AudioStreamSample.FORMAT_16_BITS:
+			keys_ok = false
+	check(keys_ok, "all 16 sfx and bgm streams are warm 16-bit synth")
+	check(g.sfx.has("bgm") and g.music != null and g.music.stream == g.sfx["bgm"], "background music built and started")
+	var bgm = g.sfx["bgm"]
+	check(bgm != null and bgm is AudioStreamSample and bgm.loop_mode == AudioStreamSample.LOOP_FORWARD, "background music loops")
+	check(bgm != null and int(bgm.loop_begin) == 0 and int(bgm.loop_end) * 2 == int(bgm.data.size()), "bgm loop covers the whole track")
+	if bgm != null:
+		var bd = bgm.data
+		var bcount = int(bd.size() / 2)
+		var bsum = 0.0
+		var bpeak = 0
+		for bi in range(bcount):
+			var bv = int(bd[bi * 2]) | (int(bd[bi * 2 + 1]) << 8)
+			if bv >= 32768:
+				bv -= 65536
+			if bv < 0:
+				bv = -bv
+			if bv > bpeak:
+				bpeak = bv
+			bsum += float(bv) * float(bv)
+		var brms = sqrt(bsum / float(max(1, bcount)))
+		check(brms > 1800.0 and brms < 12000.0 and bpeak <= 28500, "bgm is soft, audible and not clipped")
+	check(g.music != null and g.music.volume_db <= -10.0, "music sits quietly under the fire")
+
+	# обучение
+	var cf0 = File.new()
+	g._on_tut_next()
+	check(g.tut_visible and g.tut_page == 1, "tutorial advances to page 2")
+	g._on_tut_next()
+	check(not g.tut_visible and g.tut_done and g.fire_ready(), "tutorial closes and enables the fire")
+	check(cf0.file_exists("user://ogonyok.cfg"), "tutorial completion is saved")
+
+	# раскладка
+	check_layout(1280.0, 720.0, "landscape 1280x720")
+	check_layout(720.0, 1280.0, "portrait 720x1280")
+	g._resized()
+	yield(self, "idle_frame")
+
+	# бросок из слота и попадание в огонь
+	g.slot_cd[0] = 0.0
+	var fly0 = g.flying.size()
+	var burns0 = g.burns_total
+	var thrown0 = g.thrown_total
+	var ok_throw = g.throw_from_slot(0)
+	check(ok_throw and g.thrown_total == thrown0 + 1 and g.flying.size() == fly0 + 1, "tapping a slot launches fuel")
+	check(float(g.slot_cd[0]) > 0.0 and not g.throw_from_slot(0), "slot goes on cooldown and refuses double launch")
+	var guard = 0
+	while g.burns_total == burns0 and guard < 400:
+		g._process(0.02)
+		guard += 1
+	check(g.burns_total == burns0 + 1, "thrown fuel reaches the fire and burns")
+	check(g.heat > 12.0 and g.sparks > 0.0, "burning fuel adds heat and sparks")
+	check(near(g.max_heat_run, g.heat, 0.001) and near(g.max_heat_ever, g.heat, 0.001), "heat record updates")
+	check(g.flying.size() == 0, "burned fuel is removed from flight")
+
+	# прямой сброс топлива
+	var h0 = g.heat
+	var s0 = g.sparks
+	g.burn_fuel(2, g.fire_pos())
+	check(near(g.heat, h0 + 14.0 * g.heat_mult(), 0.01) and near(g.sparks, s0 + 3.0 * g.spark_mult(), 0.01), "log adds its heat and sparks")
+	var h1 = g.heat
+	var s1 = g.sparks
+	g.burn_fuel(-1, g.fire_pos())
+	check(g.heat > h1 and g.sparks > s1, "unknown fuel still burns for small gain")
+
+	# этапы
+	g.heat = 39.0
+	g.update_phase()
+	check(g.phase == 0, "heat 39 stays at campfire stage")
+	g.heat = 45.0
+	var sp_arr0 = g.sparks
+	g.update_phase()
+	check(g.phase == 1 and g.max_phase_run == 1, "heat 45 promotes to stage 1")
+	check(near(g.sparks, sp_arr0 + 25.0, 0.01) and g.sparks_earned_run > 0.0, "stage reward pays sparks")
+	check(g.visible_items().size() == 4 and g.item_unlocked(3), "stage 1 unlocks coal")
+	g.heat = 200.0
+	g.update_phase()
+	check(g.phase == 2 and g.max_phase_run == 2 and g.visible_items().size() == 6, "stage 2 unlocks oil and firework, six slots full")
+	g.heat = 900.0
+	g.update_phase()
+	check(g.phase == 3 and g.max_phase_run == 3 and g.visible_items().size() == 6, "stage 3 shows the last six fuels")
+	var vis3 = g.visible_items()
+	check(int(vis3[0]) == 2 and int(vis3[5]) == 7, "stage 3 slots show log..deadwood")
+	g.heat = 3500.0
+	g.update_phase()
+	check(g.phase == 4 and g.max_phase_run == 4 and int(g.visible_items()[5]) == 8, "stage 4 unlocks comet in last slot")
+	g.heat = 13000.0
+	g.update_phase()
+	check(g.phase == 5 and g.max_phase_run == 5, "heat 13000 reaches Sun stage")
+	g.heat = 10.0
+	g.update_phase()
+	check(g.phase == 0 and g.max_phase_run == 5, "cooling down lowers current stage but keeps record")
+
+	# улучшения
+	reset_run()
+	g.max_phase_run = 5
+	g.sparks = 5000.0
+	g.heat = 100.0
+	var cost0 = g.up_cost(0)
+	check(g.buy_upgrade(0) and g.up_lvl(0) == 1 and near(g.sparks, 5000.0 - float(cost0), 0.01), "buying an upgrade spends sparks and raises its level")
+	check(g.up_cost(0) > cost0, "upgrade cost grows with level")
+	check(near(g.heat_mult(), 1.15, 0.001) and near(g.spark_mult(), 1.0, 0.001) and near(g.burn_mult(), 1.0, 0.001), "heat upgrade multiplies only heat")
+	check(g.buy_upgrade(1) and near(g.spark_mult(), 1.15, 0.001), "sparks upgrade multiplies sparks")
+	check(g.buy_upgrade(2) and near(g.burn_mult(), 0.92, 0.001), "burn upgrade slows burn by 8%")
+	check(g.buy_upgrade(3) and near(g.slot_cd_mult(), 0.93, 0.001), "hands upgrade speeds slots by 7%")
+	check(g.buy_upgrade(5) and near(g.income_per_sec(), 0.025 * g.heat * g.spark_mult(), 0.01), "income upgrade adds passive sparks")
+	var save_mpr = g.max_phase_run
+	g.max_phase_run = 0
+	g.ups["cult"] = 0
+	check(g.up_locked(4) and not g.buy_upgrade(4), "cult is locked before stage 2")
+	g.max_phase_run = save_mpr
+	g.sparks = 5000.0
+	check(g.buy_upgrade(4) and int(g.ups["cult"]) == 1 and g.cultist_count() == 1, "cult upgrade founds the cult")
+	g.ups["cult"] = 4
+	check(g.cultist_count() == 2, "cult size grows to 2 at level 4")
+	g.ups["cult"] = 5
+	check(g.cultist_count() == 3, "cult size grows to 3 at level 5")
+	g.ups["cult"] = 8
+	check(g.cultist_count() == 4, "cult caps at 4 cultists")
+	g.ups["heat"] = int(C["UP_MAX"][0])
+	check(g.up_maxed(0) and not g.buy_upgrade(0), "maxed upgrade cannot be bought")
+	g.flying = []
+	g.cult_t = 0.0
+	g.cult_next = 0
+	g.tick_cult(5.0)
+	check(g.flying.size() >= 1 and g.flying.size() <= 3, "cultists throw fuel on their own")
+	var any_anim = false
+	for k in range(g.cult_anim.size()):
+		if float(g.cult_anim[k]) > 0.0:
+			any_anim = true
+	check(any_anim, "cultist throw animation triggers")
+
+	# дождь
+	g.max_phase_run = 3
+	g.phase = 3
+	g.rain_state = 0
+	g.rain_cd = 0.1
+	g.sun_active = false
+	g.sun_done = false
+	g.heat = 500.0
+	g.tick_rain(0.5)
+	check(g.rain_state == 1 and g.rain_t > 0.0, "rain clouds gather when cooldown expires")
+	g.tick_rain(3.0)
+	check(g.rain_state == 2 and near(g.rain_t, 16.0, 0.01), "rain starts after clouds and lasts 16 seconds")
+	var h_r = g.heat
+	g.tick_rain(1.0)
+	check(g.heat < h_r, "rain drains heat")
+	var rains0 = g.rains_survived
+	var sp_r0 = g.sparks
+	g.tick_rain(20.0)
+	check(g.rain_state == 0 and g.rains_survived == rains0 + 1 and g.sparks > sp_r0 and g.rain_cd > 0.0, "surviving rain pays sparks and resets")
+	g.stop_rain_sound()
+	g.max_phase_run = 1
+	g.rain_state = 0
+	g.rain_cd = 0.01
+	g.tick_rain(1.0)
+	check(g.rain_state == 0, "rain never starts before stage 2")
+
+	# солнце
+	g.max_phase_run = 5
+	g.phase = 5
+	g.sun_done = false
+	g.sun_active = false
+	g.sun_cd = 0.0
+	g.rain_state = 0
+	g.heat = 12000.0
+	g.tick_sun(0.1)
+	check(g.sun_active and g.sun_cd <= 0.0, "Sun rises when heat reaches 12000")
+	var h_s = g.heat
+	g.tick_sun(1.0)
+	check(g.sun_active and g.heat < h_s, "Sun drains heat while active")
+	g.heat = 16500.0
+	var sp_s0 = g.sparks
+	var suns0 = g.suns_beaten
+	g.tick_sun(0.1)
+	check(not g.sun_active and g.sun_done and g.suns_beaten == suns0 + 1, "holding heat above 16000 defeats the Sun")
+	check(g.sparks > sp_s0 and g.banner_text == "СОЛНЦЕ ПОБЕЖДЕНО!", "Sun victory pays sparks and shows banner")
+	g.sun_done = false
+	g.sun_active = false
+	g.sun_cd = 0.0
+	g.phase = 5
+	g.heat = 12000.0
+	g.tick_sun(0.1)
+	check(g.sun_active, "Sun rises again after reset")
+	g.heat = 6000.0
+	g.tick_sun(0.1)
+	check(not g.sun_active and g.sun_cd > 0.0 and not g.sun_done, "falling below 7000 makes the Sun set temporarily")
+
+	# возрождение и реликвии
+	g.sun_done = true
+	g.max_heat_run = 1600.0
+	check(g.embers_gain() == 10, "rebirth gain adds Sun bonus (+8) on top of heat record")
+	g.sun_done = false
+	check(g.embers_gain() == 2, "rebirth gain scales with heat record")
+	g.max_heat_run = 100.0
+	check(g.embers_gain() == 0 and not g.do_rebirth(), "rebirth refuses below 400 heat record")
+	reset_run()
+	g.max_heat_run = 1600.0
+	g.sun_done = true
+	g.heat = 900.0
+	g.phase = 3
+	g.ups["heat"] = 4
+	g.ups["cult"] = 2
+	g.relics["gold"] = 1
+	g.sparks = 123.0
+	g.slot_cd[0] = 1.0
+	g.mode = 2
+	var embers_before = g.embers
+	var ok_reb = g.do_rebirth()
+	check(ok_reb and g.embers == embers_before + 10 and g.embers_total >= 10, "rebirth converts heat record into embers")
+	check(g.reborn_count == 1 and near(g.max_heat_run, 12.0, 0.01) and near(g.heat, 12.0, 0.01) and g.phase == 0 and g.max_phase_run == 0, "rebirth resets run progress")
+	check(int(g.ups["heat"]) == 0 and int(g.ups["cult"]) == 0 and int(g.ups["sparks"]) == 0, "rebirth resets upgrades")
+	check(g.relic_lvl("gold") == 1 and not g.sun_done and not g.sun_active and g.mode == 0, "rebirth keeps relics, clears Sun, returns to game")
+	check(near(g.sparks, 0.0, 0.01), "rebirth without Legacy starts with zero sparks")
+	var e0 = g.embers
+	check(g.buy_relic(0) and g.embers == e0 - 1 and g.relic_lvl("soul") == 1, "buying a relic spends embers")
+	check(near(g.heat_mult(), 1.30, 0.001), "soul relic multiplies heat")
+	g.embers = 0
+	check(not g.buy_relic(1), "relic purchase refused without embers")
+	g.embers = 500
+	g.relics["soul"] = 9
+	check(g.relic_cost(0) == 50, "relic cost scales by level")
+	g.relics["soul"] = 10
+	check(g.relic_cost(0) == -1 and not g.buy_relic(0), "maxed relic has no price and cannot be bought")
+	g.relics["soul"] = 0
+	g.relics["legacy"] = 2
+	g.max_heat_run = 800.0
+	g.embers = 0
+	g.do_rebirth()
+	check(int(g.ups["heat"]) == 2 and near(g.sparks, 60.0, 0.01), "Legacy relic grants starting heat level and sparks")
+	check(g.embers == 1, "second rebirth pays embers again")
+
+	# сохранение и загрузка
+	g.sparks = 12345.5
+	g.heat = 950.0
+	g.max_heat_run = 1500.0
+	g.max_heat_ever = 5000.0
+	g.phase = 3
+	g.max_phase_run = 3
+	g.embers = 7
+	g.embers_total = 30
+	g.reborn_count = 2
+	g.muted = true
+	g.tut_done = true
+	g.thrown_total = 11
+	g.burns_total = 22
+	g.rains_survived = 1
+	g.suns_beaten = 1
+	g.sun_done = true
+	g.play_time = 77.5
+	g.best_gain = 9
+	var set_ups = {"heat": 3, "sparks": 2, "burn": 1, "hands": 1, "cult": 2, "income": 4}
+	for k in UP_KINDS_T:
+		g.ups[k] = int(set_ups[k])
+	var set_rel = {"soul": 2, "gold": 1, "hearth": 1, "ash": 1, "legacy": 2}
+	for r in RELIC_IDS_T:
+		g.relics[r] = int(set_rel[r])
+	g.save_game()
+	g.sparks = 0.0
+	g.heat = 1.0
+	g.max_heat_run = 1.0
+	g.max_heat_ever = 1.0
+	g.phase = 0
+	g.max_phase_run = 0
+	g.embers = 0
+	g.embers_total = 0
+	g.reborn_count = 0
+	g.muted = false
+	g.tut_done = false
+	g.thrown_total = 0
+	g.burns_total = 0
+	g.rains_survived = 0
+	g.suns_beaten = 0
+	g.sun_done = false
+	g.play_time = 0.0
+	g.best_gain = 0
+	for k in UP_KINDS_T:
+		g.ups[k] = 0
+	for r in RELIC_IDS_T:
+		g.relics[r] = 0
+	g.load_game()
+	check(near(g.sparks, 12345.5, 0.01) and near(g.heat, 950.0, 0.01) and near(g.max_heat_run, 1500.0, 0.01) and near(g.max_heat_ever, 5000.0, 0.01), "save/load restores sparks and heat records")
+	check(g.phase == 3 and g.max_phase_run == 3 and g.embers == 7 and g.embers_total == 30 and g.reborn_count == 2, "save/load restores stage, embers and rebirths")
+	check(g.muted and g.tut_done and g.thrown_total == 11 and g.burns_total == 22 and g.rains_survived == 1 and g.suns_beaten == 1 and g.sun_done, "save/load restores flags and counters")
+	check(near(g.play_time, 77.5, 0.01) and g.best_gain == 9, "save/load restores play time and best gain")
+	var up_ok = true
+	for k in UP_KINDS_T:
+		if int(g.ups[k]) != int(set_ups[k]):
+			up_ok = false
+	check(up_ok, "save/load restores all six upgrade levels")
+	var rel_ok = true
+	for r in RELIC_IDS_T:
+		if g.relic_lvl(r) != int(set_rel[r]):
+			rel_ok = false
+	check(rel_ok, "save/load restores relic levels")
+
+	# загрузка с мусорными значениями
+	var tcfg = ConfigFile.new()
+	tcfg.set_value("game", "sparks", -50.0)
+	tcfg.set_value("game", "heat", 200.0)
+	tcfg.set_value("game", "phase", 5)
+	tcfg.set_value("game", "max_phase_run", 9)
+	tcfg.set_value("game", "embers", -3)
+	tcfg.set_value("game", "tut", true)
+	tcfg.set_value("game", "tut_v", 0)
+	for k in UP_KINDS_T:
+		tcfg.set_value("ups", k, 99)
+	for r in RELIC_IDS_T:
+		tcfg.set_value("relics", r, 99)
+	tcfg.save("user://ogonyok.cfg")
+	g.load_game()
+	check(g.sparks >= 0.0 and g.embers >= 0 and g.max_phase_run == 5, "load clamps negative values and stage bounds")
+	check(g.phase == 2 and g.max_phase_run == 5, "load reconciles current stage with actual heat")
+	var ups_clamped = true
+	for i in range(UP_KINDS_T.size()):
+		if int(g.ups[UP_KINDS_T[i]]) != int(C["UP_MAX"][i]):
+			ups_clamped = false
+	check(ups_clamped, "load clamps upgrade levels to max")
+	var rel_clamped = true
+	for i in range(RELIC_IDS_T.size()):
+		if g.relic_lvl(RELIC_IDS_T[i]) != int(C["RELICS"][i]["max"]):
+			rel_clamped = false
+	check(rel_clamped, "load clamps relic levels to max")
+	check(not g.tut_done, "old tutorial version reopens the tutorial")
+
+	# ввод: слоты, драг, смах, авто-бросок
+	reset_run()
+	g._resized()
+	yield(self, "idle_frame")
+	g.slot_cd[0] = 0.0
+	var p_slot = center(g.R["slots"][0])
+	g._press(p_slot)
+	check(g.hold != null and int(g.hold["id"]) == 0, "pressing a ready slot picks up fuel")
+	g._release(p_slot)
+	check(g.hold == null and g.thrown_total == 1 and g.flying.size() == 1, "releasing on the same slot throws fuel automatically")
+	g.flying = []
+	var th1 = g.thrown_total
+	g._press(p_slot)
+	g._release(p_slot)
+	check(g.thrown_total == th1 and g.flying.size() == 0 and g.hold == null, "tapping a cooling slot does not auto-throw")
+
+	reset_run()
+	var p_sky = Vector2(g.DW * 0.5, float(g.R["header"].end.y) + 90.0)
+	g._press(p_sky)
+	g._release(p_sky)
+	check(g.thrown_total == 1 and g.flying.size() == 1, "tapping the scene throws a random ready fuel")
+	check(g.hold == null and not g.pointer_down, "scene tap leaves no held item")
+	g.flying = []
+	reset_run()
+	g.tut_visible = true
+	check(not g.auto_throw_from(p_sky), "scene tap is ignored during tutorial")
+	g.tut_visible = false
+	g.mode = 1
+	check(not g.auto_throw_from(p_sky), "scene tap is ignored while panel is open")
+	g.mode = 0
+
+	reset_run()
+	var p_slot2 = center(g.R["slots"][0])
+	g._press(p_slot2)
+	g._drag(g.fire_pos())
+	g._release(g.fire_pos())
+	check(g.hold == null and g.burns_total == 1 and g.heat > 12.0, "dragging fuel onto the fire burns it instantly")
+
+	reset_run()
+	var p_slot3 = center(g.R["slots"][0])
+	g._press(p_slot3)
+	var p_far = p_slot3 + Vector2(-90.0, -70.0)
+	g._drag(p_far)
+	g._release(p_far)
+	check(g.hold == null and g.flying.size() == 1 and g.thrown_total == 1, "flicking fuel launches it on a physics arc")
+	if g.flying.size() == 1:
+		check(g.flying[0]["vel"].length() > 200.0, "flick carries real velocity")
+
+	reset_run()
+	var m0 = g.muted
+	var p_snd = center(g.R["sound"])
+	g._press(p_snd)
+	g._release(p_snd)
+	check(g.muted != m0, "sound button toggles mute")
+	g._press(p_snd)
+	g._release(p_snd)
+	check(g.muted == m0, "sound button toggles back")
+
+	reset_run()
+	g.sparks = 100.0
+	g._press(center(g.R["btn_up"]))
+	g._release(center(g.R["btn_up"]))
+	check(g.mode == 1, "upgrades button opens upgrades panel")
+	g._press(center(g.R["up_btns"][0]))
+	g._release(center(g.R["up_btns"][0]))
+	check(int(g.ups["heat"]) == 1 and near(g.sparks, 88.0, 0.01) and g.mode == 1, "tapping upgrade buy button buys an upgrade")
+	g._press(center(g.R["close"]))
+	g._release(center(g.R["close"]))
+	check(g.mode == 0, "close button returns to the fire")
+
+	g._press(center(g.R["btn_reb"]))
+	g._release(center(g.R["btn_reb"]))
+	check(g.mode == 2, "rebirth button opens rebirth panel")
+	g.pending_rebirth = false
+	g.max_heat_run = 100.0
+	g._press(center(g.R["rebirth_btn"]))
+	check(g.mode == 2 and not g.pending_rebirth, "rebirth button refuses below 400 heat record")
+	g.max_heat_run = 1600.0
+	g.sun_done = true
+	g._press(center(g.R["rebirth_btn"]))
+	check(g.pending_rebirth and g.reborn_count == 0, "first rebirth tap asks for confirmation")
+	g._press(center(g.R["rebirth_btn"]))
+	check(not g.pending_rebirth and g.reborn_count == 1 and g.mode == 0 and g.embers == 10, "second rebirth tap performs rebirth")
+	g._release(center(g.R["rebirth_btn"]))
+	g.mode = 2
+	g.pending_rebirth = false
+	g.embers = 3
+	g.relics["soul"] = 0
+	g._press(center(g.R["reb_btns"][0]))
+	g._release(center(g.R["reb_btns"][0]))
+	check(g.embers == 2 and g.relic_lvl("soul") == 1, "tapping relic buy button buys a relic")
+
+	g.set_mode(1)
+	check(g._go_back() and g.mode == 0, "back closes upgrades panel")
+	g.open_tutorial()
+	check(g.tut_visible and g.tut_page == 0, "tutorial can be reopened")
+	g._go_back()
+	check(g.tut_visible and g.tut_page == 1, "back advances tutorial page")
+	g._go_back()
+	check(not g.tut_visible, "back closes tutorial on last page")
+	g.set_mode(0)
+	check(not g._go_back(), "back on the game screen is not consumed")
+
+	# прогон отрисовки в разных состояниях (на случай активного рендера)
+	reset_run()
+	g.mode = 1
+	g.update()
+	yield(self, "idle_frame")
+	g.mode = 2
+	g.update()
+	yield(self, "idle_frame")
+	g.mode = 0
+	g.open_tutorial()
+	g.update()
+	yield(self, "idle_frame")
+	g.tut_page = 1
+	g.update()
+	yield(self, "idle_frame")
+	g.tut_visible = false
+	g.tut_done = true
+	g.rain_k = 1.0
+	g.rain_state = 2
+	g.sun_k = 1.0
+	g.sun_active = true
+	g.phase = 5
+	g.heat = 13000.0
+	g.max_phase_run = 5
+	g.embers = 5
+	g.embers_total = 14
+	g.ups["cult"] = 2
+	g.show_banner("СОЛНЦЕ ПОБЕЖДЕНО!", "тестовая строка баннера")
+	g.add_toast("тестовое уведомление")
+	g.update()
+	yield(self, "idle_frame")
+	g.rain_state = 0
+	g.rain_k = 0.0
+	g.sun_active = false
+	g.sun_k = 0.0
+	g.phase = 0
+	g.heat = 12.0
+	g.max_phase_run = 0
+	g.ups["cult"] = 0
+	g.banner_t = 0.0
+	g.toast_t = 0.0
+	for i in range(20):
+		g._process(0.02)
+	yield(self, "idle_frame")
+
+	if df.file_exists("user://ogonyok.cfg"):
+		df.remove("user://ogonyok.cfg")
+	if fails == 0:
+		print("SMOKE RESULT: OK")
+		quit(0)
+	else:
+		print("SMOKE RESULT: " + str(fails) + " FAILED")
+		quit(1)

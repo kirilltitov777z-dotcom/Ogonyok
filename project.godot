@@ -1,0 +1,29 @@
+config_version=4
+
+[application]
+
+config/name="ОГОНЁК"
+config/version="1.0"
+config/description="ОГОНЁК — инкрементальная игра про костёр: бросай топливо в огонь, раздувай пламя, переживи дождь, победи Солнце и возродись из пепла."
+run/main_scene="res://main.tscn"
+config/icon="res://icon.png"
+boot_splash/image="res://icon.png"
+boot_splash/bg_color=Color( 0.07, 0.06, 0.15, 1 )
+boot_splash/use_filter=true
+boot_splash/full_size=false
+
+[display]
+
+window/size/width=1280
+window/size/height=720
+window/size/resizable=true
+window/stretch/mode="disabled"
+window/handheld/orientation="portrait"
+
+[rendering]
+
+environment/default_clear_color=Color( 0.07, 0.06, 0.15, 1 )
+quality/driver/driver_name="GLES2"
+2d/snapping/use_gpu_pixel_snap=true
+vram_compression/import_etc=true
+vram_compression/import_etc2=false

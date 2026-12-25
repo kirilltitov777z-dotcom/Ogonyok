@@ -1,0 +1,208 @@
+name: Build Ogonyok
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: 3.5.2
+  EXPORT_NAME: Ogonyok
+
+jobs:
+  build:
+    name: Windows EXE + Android APK
+    runs-on: ubuntu-22.04
+    container:
+      image: barichello/godot-ci:3.5.2
+      env:
+        XDG_DATA_HOME: /root/.local/share
+        XDG_CONFIG_HOME: /root/.config
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Ensure signing keystore
+        if: hashFiles('keystore/ogonyok.jks') == ''
+        run: |
+          set -e
+          mkdir -p keystore
+          keytool -genkeypair -keystore keystore/ogonyok.jks \
+            -storepass ogonyok123 -keypass ogonyok123 \
+            -alias ogonyok -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Ogonyok, OU=Ogonyok, O=Ogonyok, L=Moscow, C=RU"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f keystore/ogonyok.jks
+          git commit -m "chore: add Ogonyok signing keystore [skip ci]"
+          git push origin HEAD:${GITHUB_REF_NAME}
+
+      - name: Setup Godot (Android SDK + debug keystore in Editor Settings)
+        run: |
+          set -e
+          if [ ! -f /root/debug.keystore ]; then
+            keytool -genkeypair -keystore /root/debug.keystore \
+              -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          mkdir -p /root/.config/godot /root/.local/share/godot
+          cat > /root/.config/godot/editor_settings-3.tres <<'EOFS'
+          [gd_resource type="EditorSettings" format=2]
+
+          [resource]
+          export/android/android_sdk_path = "/usr/lib/android-sdk"
+          export/android/debug_keystore = "/root/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOFS
+          godot --version || true
+
+      - name: Smoke test (headless run of the game)
+        run: |
+          set -o pipefail
+          timeout 150 godot --headless -s tools/smoke_test.gd 2>&1 | tee smoke.log
+          ! grep -q "SCRIPT ERROR" smoke.log
+          ! grep -q "ERROR:" smoke.log
+          grep -q "SMOKE RESULT: OK" smoke.log
+
+      - name: Export Windows EXE
+        run: |
+          set -o pipefail
+          mkdir -p build
+          timeout 180 godot --headless --export "Windows Desktop" "$(pwd)/build/Ogonyok.exe" 2>&1 | tee export_win.log
+          test -s build/Ogonyok.exe
+          test "$(stat -c%s build/Ogonyok.exe)" -gt 5000000
+          ls -la build
+
+      - name: Export Android APK (base build)
+        run: |
+          set -o pipefail
+          mkdir -p build
+          timeout 180 godot --headless --export-debug "Android" "$(pwd)/build/Ogonyok-base.apk" 2>&1 | tee export_apk.log
+          test -s build/Ogonyok-base.apk
+          test "$(stat -c%s build/Ogonyok-base.apk)" -gt 5000000
+          unzip -l build/Ogonyok-base.apk | tail -8
+          ls -la build
+
+      - name: Patch APK theme, strip debug flag, align and sign with release key
+        env:
+          KS_PASS: ogonyok123
+        run: |
+          set -e
+          test -s keystore/ogonyok.jks
+          BT=$(ls -d /usr/lib/android-sdk/build-tools/* | sort -V | tail -1)
+          echo "build-tools: $BT"
+          wget -q -O /tmp/apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.9.3/apktool_2.9.3.jar
+          test -s /tmp/apktool.jar
+          rm -rf /tmp/apkwork /tmp/Ogonyok-patched.apk /tmp/Ogonyok-aligned.apk /tmp/new_style.xml
+          java -jar /tmp/apktool.jar d -f -s build/Ogonyok-base.apk -o /tmp/apkwork
+          test -f /tmp/apkwork/res/values/styles.xml
+          grep -n 'screenOrientation' /tmp/apkwork/AndroidManifest.xml || true
+          cat /tmp/apkwork/res/values/styles.xml
+          cat > /tmp/new_style.xml <<'EOFS'
+          <style name="GodotAppMainTheme" parent="@android:style/Theme.Black.NoTitleBar">
+              <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+              <item name="android:windowBackground">#FF120F2A</item>
+              <item name="android:windowFullscreen">true</item>
+          </style>
+          EOFS
+          cat > /tmp/patch_style.awk <<'EOFA'
+          BEGIN {
+              while ((getline l < "/tmp/new_style.xml") > 0) rep = rep l "\n"
+              skipping = 0
+              done = 0
+          }
+          {
+              if (!done && $0 ~ /<style[^>]*name="GodotAppMainTheme"/) {
+                  if ($0 ~ /\/>[[:space:]]*$/) {
+                      printf "%s", rep
+                      done = 1
+                      next
+                  } else if ($0 ~ /<\/style>/) {
+                      printf "%s", rep
+                      done = 1
+                      next
+                  } else {
+                      skipping = 1
+                      printf "%s", rep
+                      next
+                  }
+              }
+              if (skipping) {
+                  if ($0 ~ /<\/style>/) { skipping = 0; done = 1 }
+                  next
+              }
+              print
+          }
+          EOFA
+          awk -f /tmp/patch_style.awk /tmp/apkwork/res/values/styles.xml > /tmp/styles_new.xml
+          mv /tmp/styles_new.xml /tmp/apkwork/res/values/styles.xml
+          cat /tmp/apkwork/res/values/styles.xml
+          test "$(grep -c 'windowLayoutInDisplayCutoutMode' /tmp/apkwork/res/values/styles.xml)" -ge 1
+          if grep -q 'android:debuggable="true"' /tmp/apkwork/AndroidManifest.xml; then
+            sed -i 's/ android:debuggable="true"//g' /tmp/apkwork/AndroidManifest.xml
+            echo "stripped android:debuggable"
+          fi
+          ! grep -q 'android:debuggable="true"' /tmp/apkwork/AndroidManifest.xml
+          java -jar /tmp/apktool.jar b /tmp/apkwork -o /tmp/Ogonyok-patched.apk
+          "$BT/zipalign" -f 4 /tmp/Ogonyok-patched.apk /tmp/Ogonyok-aligned.apk
+          keytool -list -keystore keystore/ogonyok.jks -storepass "$KS_PASS" | head -8
+          "$BT/apksigner" sign --ks keystore/ogonyok.jks --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" --ks-key-alias ogonyok --out build/Ogonyok.apk /tmp/Ogonyok-aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs build/Ogonyok.apk | tee /tmp/apksign.log
+          grep -q "Ogonyok" /tmp/apksign.log
+          rm -f build/Ogonyok-base.apk
+          unzip -l build/Ogonyok.apk | tail -4
+          test "$(stat -c%s build/Ogonyok.apk)" -gt 5000000
+
+      - name: Pack release files
+        run: |
+          set -e
+          mkdir -p dist
+          cp build/Ogonyok.exe dist/Ogonyok.exe
+          cp build/Ogonyok.apk dist/Ogonyok.apk
+          (cd dist && zip -9 Ogonyok-Windows.zip Ogonyok.exe)
+          (cd dist && sha256sum Ogonyok.exe Ogonyok.apk Ogonyok-Windows.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          ls -la dist
+
+      - name: Upload artifacts
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ogonyok-build
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0
+          name: ОГОНЁК v1.0
+          body: |
+            ОГОНЁК v1.0 — инкрементальная игра про костёр: бросай топливо, копи искры, переживи дождь, победи Солнце и возродись из пепла.
+
+            - `Ogonyok.apk` — Android, 4-я сборка (подписано релизным ключом)
+            - `Ogonyok.exe` — Windows, один файл
+            - `Ogonyok-Windows.zip` — тот же exe в архиве
+            - `SHA256SUMS.txt` — контрольные суммы
+
+            Что внутри:
+            - 9 видов топлива от хвороста до кометы, 6 этапов от «Костерка» до «Солнца».
+            - Управление: тап по слоту — бросок, перетаскивание в костёр — мгновенное сгорание, резкий смах — бросок по физике, тап по небу — случайное топливо, пробел — бросок, F11 — полный экран, Esc — назад.
+            - 6 улучшений (жара, искры, прогорание, руки, культ огня, доход), культисты сами подбрасывают топливо.
+            - Дождь с тучами и громом, финальный босс Солнце (нужно удержать 16 000 жары), возрождение из пепла с углями и 5 вечных реликвий.
+            - Тёплая процедурная музыка (калимба, пэд, бас) и 15 синтезированных звуков, без внешних ассетов.
+            - Альбомная и портретная раскладка, сохранение прогресса, обучение из двух страниц.
+          files: |
+            dist/Ogonyok.apk
+            dist/Ogonyok.exe
+            dist/Ogonyok-Windows.zip
+            dist/SHA256SUMS.txt
+          overwrite_files: true
+          fail_on_unmatched_files: true

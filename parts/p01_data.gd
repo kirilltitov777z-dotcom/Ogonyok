@@ -1,0 +1,177 @@
+extends Node2D
+
+# ===== ОГОНЁК / OGONYOK (Godot 3.5.2) =====
+# v1.0 — инкрементальная игра про костёр: бросай топливо в огонь, копи искры,
+# покупай улучшения, переживай дождь, побеждай Солнце и возрождайся из пепла.
+# Жанр вдохновлён «My Fire Is Bigger Than Yours», но код, арт, тексты и звук — свои.
+
+const DESIGN_L = Vector2(1280, 720)
+const DESIGN_P = Vector2(720, 1280)
+const VERSION_TEXT = "v1.0"
+const SAVE_TUT_VERSION = 1
+const SAVE_FILE = "user://ogonyok.cfg"
+
+const BASE_HEAT = 12.0
+const BASE_BURN = 0.045
+const SUN_GOAL = 16000.0
+const SUN_FALL = 7000.0
+const MAX_SLOTS = 6
+const GRAV = 1500.0
+const RAIN_TIME = 16.0
+const CULT_BASE = 5.0
+const EMBER_SUN_BONUS = 8
+const HEAT_CAP = 999999.0
+
+const PHASE_NAMES = ["Костерок", "Костёр", "Пожар", "Инферно", "Огненный шторм", "Солнце"]
+const PHASE_LEVELS = [0.0, 40.0, 180.0, 800.0, 3200.0, 12000.0]
+const PHASE_REWARD = [0.0, 25.0, 90.0, 350.0, 1200.0, 0.0]
+
+# Палитра
+const NIGHT = Color(0.055, 0.045, 0.125)
+const SKY_TOP = Color(0.050, 0.042, 0.120)
+const SKY_BOT = Color(0.165, 0.100, 0.250)
+const SKY_SUN_TOP = Color(0.300, 0.180, 0.220)
+const SKY_SUN_BOT = Color(0.780, 0.480, 0.240)
+const HILL_FAR = Color(0.110, 0.085, 0.210)
+const HILL_NEAR = Color(0.060, 0.045, 0.120)
+const GROUND = Color(0.075, 0.050, 0.065)
+const GROUND_L = Color(0.125, 0.080, 0.075)
+const EMBER = Color(1.0, 0.62, 0.20)
+const FLAME_RED = Color(0.95, 0.28, 0.12)
+const FLAME_ORG = Color(1.0, 0.52, 0.12)
+const FLAME_YEL = Color(1.0, 0.78, 0.26)
+const FLAME_CORE = Color(1.0, 0.96, 0.78)
+const GOLD = Color(1.0, 0.80, 0.32)
+const GOLD_D = Color(0.82, 0.58, 0.20)
+const CREAM = Color(1.0, 0.955, 0.86)
+const INK = Color(0.10, 0.075, 0.11)
+const PANEL = Color(0.965, 0.925, 0.85)
+const PANEL2 = Color(0.895, 0.835, 0.735)
+const MUTED = Color(0.45, 0.39, 0.37)
+const GREEN = Color(0.42, 0.72, 0.42)
+const RED = Color(0.88, 0.36, 0.30)
+const BLUE = Color(0.45, 0.68, 0.95)
+const VIOLET = Color(0.66, 0.50, 0.95)
+
+# Топливо: unlock — минимальный этап забега, на котором открывается предмет.
+var ITEMS = [
+	{"id": "brush", "name": "Хворост", "heat": 5.0, "sparks": 1.0, "cd": 0.8, "unlock": 0, "shape": 0, "col": Color(0.78, 0.55, 0.30)},
+	{"id": "paper", "name": "Бумага", "heat": 3.0, "sparks": 1.0, "cd": 0.55, "unlock": 0, "shape": 1, "col": Color(0.95, 0.92, 0.82)},
+	{"id": "log", "name": "Полено", "heat": 14.0, "sparks": 3.0, "cd": 1.5, "unlock": 0, "shape": 2, "col": Color(0.55, 0.34, 0.20)},
+	{"id": "coal", "name": "Уголь", "heat": 32.0, "sparks": 8.0, "cd": 2.2, "unlock": 1, "shape": 3, "col": Color(0.20, 0.19, 0.22)},
+	{"id": "oil", "name": "Масло", "heat": 68.0, "sparks": 16.0, "cd": 3.0, "unlock": 2, "shape": 4, "col": Color(0.85, 0.58, 0.18)},
+	{"id": "firework", "name": "Фейерверк", "heat": 45.0, "sparks": 60.0, "cd": 4.0, "unlock": 2, "shape": 5, "col": Color(0.92, 0.34, 0.38)},
+	{"id": "keg", "name": "Порох", "heat": 150.0, "sparks": 34.0, "cd": 5.0, "unlock": 3, "shape": 6, "col": Color(0.65, 0.42, 0.22)},
+	{"id": "tree", "name": "Сухостой", "heat": 320.0, "sparks": 60.0, "cd": 6.5, "unlock": 3, "shape": 7, "col": Color(0.22, 0.40, 0.28)},
+	{"id": "comet", "name": "Комета", "heat": 950.0, "sparks": 190.0, "cd": 10.0, "unlock": 4, "shape": 8, "col": Color(0.65, 0.85, 1.0)}
+]
+
+var UP_KINDS = ["heat", "sparks", "burn", "hands", "cult", "income"]
+var UP_NAMES = ["Сухая растопка", "Жаркий уголь", "Медленное прогорание", "Липкие руки", "Культ огня", "Тёплый доход"]
+var UP_DESCS = [
+	"+15% жары от каждого броска",
+	"+15% искр за каждый бросок",
+	"−8% скорости прогорания",
+	"+7% скорость слотов и меткость",
+	"Культисты сами бросают топливо в костёр",
+	"+0.025 искры/сек за единицу жара"
+]
+var UP_BASE = [12.0, 16.0, 20.0, 28.0, 100.0, 70.0]
+var UP_GROW = [1.55, 1.55, 1.60, 1.70, 1.70, 1.55]
+var UP_MAX = [12, 12, 10, 8, 8, 10]
+var UP_REQ = [0, 0, 0, 0, 2, 1]
+
+var RELICS = [
+	{"id": "soul", "name": "Пламя души", "desc": "+30% жары от каждого броска", "max": 10, "costs": [1, 2, 3, 5, 8, 12, 18, 25, 35, 50]},
+	{"id": "gold", "name": "Золотая искра", "desc": "+25% искр отовсюду", "max": 10, "costs": [1, 2, 3, 5, 8, 12, 18, 25, 35, 50]},
+	{"id": "hearth", "name": "Очаг", "desc": "+10% скорость слотов и −8% прогорание", "max": 6, "costs": [2, 3, 5, 8, 12, 18]},
+	{"id": "ash", "name": "Холодный пепел", "desc": "Дождь и Солнце отнимают на 12% меньше жары", "max": 6, "costs": [2, 3, 5, 8, 12, 18]},
+	{"id": "legacy", "name": "Наследие", "desc": "+1 уровень «Сухой растопки» и +30 искр на старте", "max": 5, "costs": [3, 5, 8, 12, 18]}
+]
+
+# ---- состояние ----
+var sparks = 0.0
+var sparks_earned_run = 0.0
+var sparks_earned_total = 0.0
+var heat = BASE_HEAT
+var max_heat_run = BASE_HEAT
+var max_heat_ever = BASE_HEAT
+var phase = 0
+var max_phase_run = 0
+var embers = 0
+var embers_total = 0
+var reborn_count = 0
+var muted = false
+var tut_done = false
+var tut_page = 0
+var ups = {}
+var relics = {}
+var slot_cd = {}
+var thrown_total = 0
+var burns_total = 0
+var rains_survived = 0
+var suns_beaten = 0
+var sun_done = false
+var play_time = 0.0
+var best_gain = 0
+
+# события
+var rain_state = 0          # 0 ясно, 1 тучи, 2 дождь
+var rain_t = 0.0
+var rain_cd = 32.0
+var rain_drops = []
+var rain_player = null
+var sun_active = false
+var sun_cd = 0.0
+var sun_k = 0.0
+var rain_k = 0.0
+
+# экран
+var mode = 0                # 0 игра, 1 улучшения, 2 возрождение
+var vp = Vector2(1280, 720)
+var DW = 1280.0
+var DH = 720.0
+var ui_scale = 1.0
+var off = Vector2(0, 0)
+var portrait_mode = false
+var R = {}
+var hover = Vector2(-9999, -9999)
+var tut_visible = false
+var autosave_t = 0.0
+
+# ввод и полёт
+var hold = null
+var pointer_down = false
+var press_pos = Vector2(0, 0)
+var drag_vel = Vector2(0, 0)
+var last_pointer = Vector2(0, 0)
+var last_ms = 0
+var flying = []
+var particles = []
+var floaters = []
+var stars = []
+var pending_rebirth = false
+var toast_text = ""
+var toast_t = 0.0
+var banner_text = ""
+var banner_sub = ""
+var banner_t = 0.0
+var shake_t = 0.0
+var flash_t = 0.0
+var flash_col = Color(1, 0.8, 0.4)
+var ember_acc = 0.0
+var smoke_acc = 0.0
+var cult_t = 0.0
+var cult_next = 0
+var cult_anim = [0.0, 0.0, 0.0, 0.0]
+var phase_pulse = 0.0
+
+# звук и шрифты
+var t = 0.0
+var sfx = {}
+var music = null
+var font_cache = {}
+var has_font = false
+var fdata_body = null
+var fdata_title = null
+var _noise_seed = 123456789

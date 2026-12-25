@@ -1,0 +1,8 @@
+.import/
+.godot/
+build/
+dist/
+*.log
+*.keystore
+*.jks
+!keystore/ogonyok.jks
