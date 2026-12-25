@@ -166,6 +166,10 @@ func run():
 	yield(self, "idle_frame")
 
 	check(g != null and g.has_method("buy_upgrade"), "game script attached")
+	if g == null or not g.has_method("buy_upgrade"):
+		print("SMOKE RESULT: " + str(fails) + " FAILED")
+		quit(1)
+		return
 	C = g.get_script().get_script_constant_map()
 	check(C.has("VERSION_TEXT") and String(C["VERSION_TEXT"]) == "v1.0", "version is v1.0")
 	check(C.has("BASE_HEAT") and near(float(C["BASE_HEAT"]), 12.0) and C.has("SUN_GOAL") and near(float(C["SUN_GOAL"]), 16000.0), "core constants set")

@@ -2,10 +2,10 @@
 
 
 func plural_sparks(n):
-	var a = abs(int(n)) % 100
+	var a = int(abs(int(n))) % 100
 	if a >= 11 and a <= 14:
 		return "искр"
-	var b = abs(int(n)) % 10
+	var b = int(abs(int(n))) % 10
 	if b == 1:
 		return "искра"
 	if b >= 2 and b <= 4:
@@ -14,10 +14,10 @@ func plural_sparks(n):
 
 
 func plural_embers(n):
-	var a = abs(int(n)) % 100
+	var a = int(abs(int(n))) % 100
 	if a >= 11 and a <= 14:
 		return "углей"
-	var b = abs(int(n)) % 10
+	var b = int(abs(int(n))) % 10
 	if b == 1:
 		return "уголь"
 	if b >= 2 and b <= 4:
