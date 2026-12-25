@@ -6,10 +6,10 @@ func _ready():
 	get_tree().set_auto_accept_quit(false)
 	randomize()
 	var fl = File.new()
-	has_font = fl.file_exists("res://assets/Nunito.ttf")
+	has_font = fl.file_exists(FONT_BODY) and fl.file_exists(FONT_TITLE)
 	if has_font:
-		fdata_body = load("res://assets/Nunito.ttf")
-		fdata_title = load("res://assets/RubikBubbles.ttf")
+		fdata_body = load(FONT_BODY)
+		fdata_title = load(FONT_TITLE)
 		if fdata_body == null or fdata_title == null:
 			has_font = false
 	init_state()

@@ -1,7 +1,17 @@
 # ---------------- шрифты, текст, примитивы ----------------
 
+func fsnap(sz):
+	# Любой запрошенный размер притягивается к одному из трёх: 14 / 19 / 28.
+	if sz >= 24.0:
+		return FONT_BIG
+	if sz >= 17.0:
+		return FONT_MED
+	return FONT_SMALL
+
+
 func F(sz, title=false, outline=0):
-	var key = ("T" if title else "B") + "_" + str(int(sz)) + "_" + str(int(outline))
+	var fs = fsnap(sz)
+	var key = ("T" if title else "B") + "_" + str(fs) + "_" + str(int(outline))
 	if font_cache.has(key):
 		return font_cache[key]
 	if not has_font:
@@ -11,7 +21,7 @@ func F(sz, title=false, outline=0):
 		return null
 	var f = DynamicFont.new()
 	f.font_data = data
-	f.size = int(sz)
+	f.size = fs
 	f.use_filter = true
 	if outline > 0:
 		f.outline_size = int(outline)
@@ -67,10 +77,12 @@ func txtr(xr, cy, s, sz, col, title=false, outline=0):
 
 
 func fit_sz(s, max_w, start_sz, min_sz=12, title=true):
-	var sz = start_sz
-	while sz > min_sz and tw(s, sz, title) > max_w:
-		sz -= 1
-	return sz
+	# Подбирает самый крупный из трёх размеров, который влезает в max_w.
+	var top = fsnap(start_sz)
+	for t in [FONT_BIG, FONT_MED, FONT_SMALL]:
+		if t <= top and tw(s, t, title) <= max_w:
+			return t
+	return FONT_SMALL
 
 
 func wrap_lines(s, max_w, sz, title=false):

@@ -11,6 +11,15 @@ const VERSION_TEXT = "v1.0"
 const SAVE_TUT_VERSION = 1
 const SAVE_FILE = "user://ogonyok.cfg"
 
+# Шрифт Alegreya Sans: три размера на весь интерфейс — мелкий, средний, крупный.
+const FONT_SMALL = 14
+const FONT_MED = 19
+const FONT_BIG = 28
+const FONT_BODY = "res://fonts/AlegreyaSans-Regular.ttf"
+const FONT_TITLE = "res://fonts/AlegreyaSans-Bold.ttf"
+
+const PHASE_SHORT = ["Костерок", "Костёр", "Пожар", "Инферно", "Шторм", "Солнце"]
+
 const BASE_HEAT = 12.0
 const BASE_BURN = 0.045
 const SUN_GOAL = 16000.0
@@ -192,8 +201,18 @@ var touch_pos = Vector2(0, 0)
 var touch_fade = 0.0
 # ---------------- шрифты, текст, примитивы ----------------
 
+func fsnap(sz):
+	# Любой запрошенный размер притягивается к одному из трёх: 14 / 19 / 28.
+	if sz >= 24.0:
+		return FONT_BIG
+	if sz >= 17.0:
+		return FONT_MED
+	return FONT_SMALL
+
+
 func F(sz, title=false, outline=0):
-	var key = ("T" if title else "B") + "_" + str(int(sz)) + "_" + str(int(outline))
+	var fs = fsnap(sz)
+	var key = ("T" if title else "B") + "_" + str(fs) + "_" + str(int(outline))
 	if font_cache.has(key):
 		return font_cache[key]
 	if not has_font:
@@ -203,7 +222,7 @@ func F(sz, title=false, outline=0):
 		return null
 	var f = DynamicFont.new()
 	f.font_data = data
-	f.size = int(sz)
+	f.size = fs
 	f.use_filter = true
 	if outline > 0:
 		f.outline_size = int(outline)
@@ -259,10 +278,12 @@ func txtr(xr, cy, s, sz, col, title=false, outline=0):
 
 
 func fit_sz(s, max_w, start_sz, min_sz=12, title=true):
-	var sz = start_sz
-	while sz > min_sz and tw(s, sz, title) > max_w:
-		sz -= 1
-	return sz
+	# Подбирает самый крупный из трёх размеров, который влезает в max_w.
+	var top = fsnap(start_sz)
+	for t in [FONT_BIG, FONT_MED, FONT_SMALL]:
+		if t <= top and tw(s, t, title) <= max_w:
+			return t
+	return FONT_SMALL
 
 
 func wrap_lines(s, max_w, sz, title=false):
@@ -888,10 +909,10 @@ func _ready():
 	get_tree().set_auto_accept_quit(false)
 	randomize()
 	var fl = File.new()
-	has_font = fl.file_exists("res://assets/Nunito.ttf")
+	has_font = fl.file_exists(FONT_BODY) and fl.file_exists(FONT_TITLE)
 	if has_font:
-		fdata_body = load("res://assets/Nunito.ttf")
-		fdata_title = load("res://assets/RubikBubbles.ttf")
+		fdata_body = load(FONT_BODY)
+		fdata_title = load(FONT_TITLE)
 		if fdata_body == null or fdata_title == null:
 			has_font = false
 	init_state()
@@ -2409,7 +2430,7 @@ func draw_slot_filled(sl, id):
 		rr(x + 3.0, y + h - fh - 3.0, w - 6.0, fh, rad * 0.7, Color(0.42, 0.30, 0.21, 0.55))
 	draw_item_shape(id, Vector2(x + w * 0.5, y + h * 0.39), 0.0, isc)
 	var nm = String(ITEMS[id]["name"])
-	var nfs = int(clamp(round(13.0 * (m / 82.0)), 12.0, 21.0))
+	var nfs = fit_sz(nm, w - 10.0, int(clamp(round(13.0 * (m / 82.0)), 12.0, 21.0)), 11, false)
 	if ready:
 		txtc(x + w * 0.5, y + h * 0.80, nm, nfs, CREAM, false, 2)
 	else:
@@ -2431,11 +2452,12 @@ func draw_slot_locked(sl, item_id):
 	var c = Vector2(x + w * 0.5, y + h * 0.34)
 	draw_lock(c, 11.0 * (m / 82.0), Color(0.58, 0.50, 0.46, 0.9))
 	var nm = String(ITEMS[item_id]["name"])
-	var nfs = int(clamp(round(13.5 * (m / 82.0)), 12.0, 21.0))
+	var nfs = fit_sz(nm, w - 10.0, int(clamp(round(13.5 * (m / 82.0)), 12.0, 21.0)), 11, false)
 	txtc(x + w * 0.5, y + h * 0.64, nm, nfs, Color(0.66, 0.58, 0.54), false, 2)
 	var req = int(ITEMS[item_id]["unlock"])
-	var lfs = int(clamp(round(10.5 * (m / 82.0)), 10.0, 15.0))
-	txtc(x + w * 0.5, y + h * 0.83, "нужен «" + String(PHASE_NAMES[req]) + "»", lfs, Color(0.52, 0.44, 0.42), false, 2)
+	var hint = "нужен «" + String(PHASE_SHORT[req]) + "»"
+	var lfs = fit_sz(hint, w - 8.0, FONT_SMALL, 10, false)
+	txtc(x + w * 0.5, y + h * 0.83, hint, lfs, Color(0.52, 0.44, 0.42), false, 2)
 # ---------------- отрисовка: панели, баннер, тост ----------------
 
 
@@ -2760,7 +2782,7 @@ func draw_tutorial():
 			"Перетащи предмет из слота и отпусти над огнём — сгорит сразу. Резкий смах отправляет его в полёт.",
 			"Чем жарче пламя, тем больше искр и новых видов топлива. Искры трать на улучшения сверху.",
 			"Дождь отнимает жар — пережди его, бросая топливо чаще. Культисты из улучшений делают это сами."
-		], 16, line_col, 20.0, 7.0, EMBER)
+		], FONT_MED, line_col, 24.0, 7.0, EMBER)
 	else:
 		txtl(bx, top + 6.0, "Солнце и возрождение", 20, INK, true)
 		draw_bullets(bx, top + 28.0, bw, [
@@ -2768,7 +2790,7 @@ func draw_tutorial():
 			"На этапе «Инферно» (жар 800) открывается Возрождение: получи угли и купи на них вечные реликвии.",
 			"Угли, реликвии и рекорды остаются навсегда. После победы над Солнцем возрождение даёт +8 углей.",
 			"Совет: перед возрождением раздуй жар как можно выше — награда растёт вместе с рекордом."
-		], 16, line_col, 20.0, 7.0, EMBER)
+		], FONT_MED, line_col, 24.0, 7.0, EMBER)
 	var tb = R["tut_btn"]
 	if tut_page == 0:
 		draw_cost_btn(tb, "ДАЛЕЕ", true, -1)

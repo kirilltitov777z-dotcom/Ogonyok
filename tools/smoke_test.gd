@@ -175,7 +175,19 @@ func run():
 	check(C.has("BASE_HEAT") and near(float(C["BASE_HEAT"]), 12.0) and C.has("SUN_GOAL") and near(float(C["SUN_GOAL"]), 16000.0), "core constants set")
 	check(C.has("PHASE_NAMES") and C["PHASE_NAMES"].size() == 6 and String(C["PHASE_NAMES"][5]) == "Солнце", "six stages with the Sun finale")
 	check(g.ITEMS.size() == 9 and g.RELICS.size() == 5, "9 fuels and 5 relics defined")
-	check(g.has_font, "Nunito and RubikBubbles fonts imported")
+	check(g.has_font and g.fdata_body != null and g.fdata_title != null, "Alegreya Sans body and bold fonts imported")
+	var ff = File.new()
+	check(ff.file_exists("res://fonts/AlegreyaSans-Regular.ttf") and ff.file_exists("res://fonts/AlegreyaSans-Bold.ttf"), "font files live in res://fonts")
+	check(C.has("FONT_SMALL") and C.has("FONT_MED") and C.has("FONT_BIG") and int(C["FONT_SMALL"]) == 14 and int(C["FONT_MED"]) == 19 and int(C["FONT_BIG"]) == 28, "three font sizes are defined")
+	check(g.F(12).size == 14 and g.F(16).size == 14 and g.F(17).size == 19 and g.F(22).size == 19 and g.F(24).size == 28 and g.F(40).size == 28, "any size snaps to small / medium / big")
+	check(g.F(g.FONT_BIG, true).font_data == g.fdata_title and g.F(g.FONT_MED, false).font_data == g.fdata_body, "bold text uses the bold face and body uses regular")
+	check(g.tw("Огонёк", g.FONT_BIG, true) > 40.0 and g.tw("Огонёк", g.FONT_SMALL, false) < g.tw("Огонёк", g.FONT_BIG, false), "font metrics scale with size")
+	check(g.fit_sz("нужен «Шторм»", 108.0, g.FONT_SMALL, 10, false) == 14 and g.fit_sz("Возрождение", 118.0, 19, 12, true) == 19 and g.fit_sz("012345678901234567890123456789012345678901234567890123456789", 200.0, 28, 12, true) == 14, "fit_sz picks the largest fitting tier")
+	var tiers_ok = true
+	for ts in [g.FONT_SMALL, g.FONT_MED, g.FONT_BIG]:
+		if g.fsnap(ts) != ts:
+			tiers_ok = false
+	check(tiers_ok and g.fsnap(13) == 14 and g.fsnap(20) == 19 and g.fsnap(30) == 28, "fsnap maps into the three tiers")
 	check(g.mode == 0 and g.tut_visible and g.tut_page == 0 and not g.tut_done, "new game starts on the fire with tutorial")
 	check(near(g.heat, 12.0, 0.01) and near(g.sparks, 0.0, 0.01) and g.phase == 0, "fresh start values")
 	check(g.visible_items().size() == 3 and g.item_unlocked(0) and g.item_unlocked(2) and not g.item_unlocked(3), "only three basic fuels are visible at start")

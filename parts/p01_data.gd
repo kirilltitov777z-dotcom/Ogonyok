@@ -11,6 +11,15 @@ const VERSION_TEXT = "v1.0"
 const SAVE_TUT_VERSION = 1
 const SAVE_FILE = "user://ogonyok.cfg"
 
+# Шрифт Alegreya Sans: три размера на весь интерфейс — мелкий, средний, крупный.
+const FONT_SMALL = 14
+const FONT_MED = 19
+const FONT_BIG = 28
+const FONT_BODY = "res://fonts/AlegreyaSans-Regular.ttf"
+const FONT_TITLE = "res://fonts/AlegreyaSans-Bold.ttf"
+
+const PHASE_SHORT = ["Костерок", "Костёр", "Пожар", "Инферно", "Шторм", "Солнце"]
+
 const BASE_HEAT = 12.0
 const BASE_BURN = 0.045
 const SUN_GOAL = 16000.0

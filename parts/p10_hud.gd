@@ -158,7 +158,7 @@ func draw_slot_filled(sl, id):
 		rr(x + 3.0, y + h - fh - 3.0, w - 6.0, fh, rad * 0.7, Color(0.42, 0.30, 0.21, 0.55))
 	draw_item_shape(id, Vector2(x + w * 0.5, y + h * 0.39), 0.0, isc)
 	var nm = String(ITEMS[id]["name"])
-	var nfs = int(clamp(round(13.0 * (m / 82.0)), 12.0, 21.0))
+	var nfs = fit_sz(nm, w - 10.0, int(clamp(round(13.0 * (m / 82.0)), 12.0, 21.0)), 11, false)
 	if ready:
 		txtc(x + w * 0.5, y + h * 0.80, nm, nfs, CREAM, false, 2)
 	else:
@@ -180,8 +180,9 @@ func draw_slot_locked(sl, item_id):
 	var c = Vector2(x + w * 0.5, y + h * 0.34)
 	draw_lock(c, 11.0 * (m / 82.0), Color(0.58, 0.50, 0.46, 0.9))
 	var nm = String(ITEMS[item_id]["name"])
-	var nfs = int(clamp(round(13.5 * (m / 82.0)), 12.0, 21.0))
+	var nfs = fit_sz(nm, w - 10.0, int(clamp(round(13.5 * (m / 82.0)), 12.0, 21.0)), 11, false)
 	txtc(x + w * 0.5, y + h * 0.64, nm, nfs, Color(0.66, 0.58, 0.54), false, 2)
 	var req = int(ITEMS[item_id]["unlock"])
-	var lfs = int(clamp(round(10.5 * (m / 82.0)), 10.0, 15.0))
-	txtc(x + w * 0.5, y + h * 0.83, "нужен «" + String(PHASE_NAMES[req]) + "»", lfs, Color(0.52, 0.44, 0.42), false, 2)
+	var hint = "нужен «" + String(PHASE_SHORT[req]) + "»"
+	var lfs = fit_sz(hint, w - 8.0, FONT_SMALL, 10, false)
+	txtc(x + w * 0.5, y + h * 0.83, hint, lfs, Color(0.52, 0.44, 0.42), false, 2)
