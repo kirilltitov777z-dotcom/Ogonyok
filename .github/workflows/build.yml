@@ -32,15 +32,15 @@ jobs:
         if: hashFiles('keystore/ogonyok.jks') == ''
         run: |
           set -e
+          git config --global --add safe.directory "*"
           mkdir -p keystore
           keytool -genkeypair -keystore keystore/ogonyok.jks \
             -storepass ogonyok123 -keypass ogonyok123 \
             -alias ogonyok -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Ogonyok, OU=Ogonyok, O=Ogonyok, L=Moscow, C=RU"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rev-parse --is-inside-work-tree
           git add -f keystore/ogonyok.jks
-          git commit -m "chore: add Ogonyok signing keystore [skip ci]"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore: add Ogonyok signing keystore [skip ci]"
           git push origin HEAD:${GITHUB_REF_NAME}
 
       - name: Setup Godot (Android SDK + debug keystore in Editor Settings)
