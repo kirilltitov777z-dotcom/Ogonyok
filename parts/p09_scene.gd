@@ -28,6 +28,7 @@ func _draw():
 		draw_tutorial()
 	draw_banner()
 	draw_toast()
+	draw_touch_ind()
 	if flash_t > 0.0:
 		draw_rect(Rect2(0, 0, DW, DH), Color(flash_col.r, flash_col.g, flash_col.b, min(0.5, flash_t * 1.1)))
 	draw_set_transform(Vector2(0, 0), 0.0, Vector2(1, 1))

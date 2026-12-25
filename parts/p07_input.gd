@@ -37,6 +37,8 @@ func _on_tut_next():
 
 
 func _press(p):
+	if OS.get_name() == "Android":
+		touch_show(p)
 	press_pos = p
 	pointer_down = true
 	hover = p
@@ -117,6 +119,8 @@ func _press(p):
 
 func _drag(p):
 	hover = p
+	if OS.get_name() == "Android":
+		touch_move(p)
 	if hold == null:
 		return
 	var now_ms = OS.get_ticks_msec()
@@ -131,6 +135,8 @@ func _drag(p):
 
 
 func _release(p):
+	if OS.get_name() == "Android":
+		touch_hide()
 	var was_down = pointer_down
 	pointer_down = false
 	hover = p

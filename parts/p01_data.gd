@@ -175,3 +175,18 @@ var has_font = false
 var fdata_body = null
 var fdata_title = null
 var _noise_seed = 123456789
+
+# курсор мыши и тач-индикатор
+const CURSOR_SIZE = 32
+const CURSOR_HOTSPOT = 16.0
+const TOUCH_FADE = 0.15
+const TOUCH_RADIUS = 26.0
+var cursor_enabled = false
+var cursor_state = ""
+var cursor_img_spark = null
+var cursor_img_grab = null
+var cursor_tex_spark = null
+var cursor_tex_grab = null
+var touch_visible = false
+var touch_pos = Vector2(0, 0)
+var touch_fade = 0.0

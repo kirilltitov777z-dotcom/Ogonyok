@@ -236,6 +236,38 @@ func run():
 	g._resized()
 	yield(self, "idle_frame")
 
+	# курсор и тач-индикатор
+	check(C.has("CURSOR_SIZE") and int(C["CURSOR_SIZE"]) == 32 and C.has("TOUCH_FADE") and float(C["TOUCH_FADE"]) > 0.0, "cursor and touch constants set")
+	check(g.cursor_tex_spark != null and g.cursor_tex_grab != null, "spark and grab cursor textures built")
+	var cok = g.cursor_img_spark.get_width() == 32 and g.cursor_img_spark.get_height() == 32 and g.cursor_img_grab.get_width() == 32
+	cok = cok and g.cursor_img_spark.get_format() == Image.FORMAT_RGBA8 and g.cursor_img_spark.get_pixel(16, 16).a > 0.9
+	cok = cok and g.cursor_img_grab.get_pixel(16, 16).a > 0.9 and g.cursor_img_spark.get_pixel(0, 0).a < 0.01
+	cok = cok and g.cursor_img_spark.get_pixel(16, 16) != g.cursor_img_grab.get_pixel(16, 16)
+	check(cok, "cursor sprites are 32x32 RGBA with transparent corners and distinct art")
+	var p_scene = Vector2(g.DW * 0.5, (float(g.R["header"].end.y) + float(g.R["ground_y"])) * 0.5)
+	check(g.cursor_state_for(center(g.R["slots"][0])) == "grab", "cursor becomes grab over a ready fuel slot")
+	check(g.cursor_state_for(center(g.R["header"])) == "default", "cursor stays default over HUD")
+	check(g.cursor_state_for(p_scene) == "spark", "cursor is a spark over the scene")
+	g.slot_cd[0] = 1.0
+	check(g.cursor_state_for(center(g.R["slots"][0])) == "default", "cooling slot uses the default cursor")
+	g.slot_cd[0] = 0.0
+	g.hold = {"id": 0, "pos": p_scene, "slot": 0, "t": 0.0, "moved": true, "from": center(g.R["slots"][0])}
+	check(g.cursor_state_for(center(g.R["header"])) == "grab", "holding fuel keeps the grab cursor")
+	g.hold = null
+	g.tut_visible = true
+	check(g.cursor_state_for(p_scene) == "default", "tutorial hides the custom cursor")
+	g.tut_visible = false
+	g.touch_show(p_scene)
+	check(g.touch_visible and g.touch_fade == 0.0, "touch indicator appears under the finger")
+	g.touch_move(p_scene + Vector2(12.0, 8.0))
+	check(g.touch_pos == p_scene + Vector2(12.0, 8.0), "touch indicator follows a drag")
+	g.touch_hide()
+	check(not g.touch_visible and near(g.touch_fade, float(C["TOUCH_FADE"]), 0.001), "touch indicator starts fading on release")
+	g.touch_update(0.05)
+	check(g.touch_fade > 0.0 and g.touch_fade < float(C["TOUCH_FADE"]), "touch indicator fade is gradual")
+	g.touch_update(0.5)
+	check(near(g.touch_fade, 0.0, 0.0001), "touch indicator fully fades after 0.15s")
+
 	# бросок из слота и попадание в огонь
 	g.slot_cd[0] = 0.0
 	var fly0 = g.flying.size()
@@ -635,6 +667,13 @@ func run():
 	g.update()
 	yield(self, "idle_frame")
 	g.mode = 0
+	g.touch_show(Vector2(g.DW * 0.5, g.DH * 0.5))
+	g.update()
+	yield(self, "idle_frame")
+	g.touch_hide()
+	g.update()
+	yield(self, "idle_frame")
+	g.touch_update(1.0)
 	g.open_tutorial()
 	g.update()
 	yield(self, "idle_frame")

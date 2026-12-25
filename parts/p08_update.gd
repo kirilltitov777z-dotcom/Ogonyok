@@ -4,6 +4,8 @@ func _process(delta):
 	t += delta
 	if get_viewport().size != vp:
 		_resized()
+	update_cursor()
+	touch_update(delta)
 	if not tut_visible:
 		play_time += delta
 		autosave_t += delta

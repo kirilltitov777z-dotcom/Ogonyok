@@ -13,6 +13,7 @@ func _ready():
 		if fdata_body == null or fdata_title == null:
 			has_font = false
 	init_state()
+	build_cursors()
 	build_audio()
 	make_stars()
 	load_game()
