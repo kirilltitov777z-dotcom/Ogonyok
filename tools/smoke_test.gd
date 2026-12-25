@@ -174,7 +174,7 @@ func run():
 	check(C.has("VERSION_TEXT") and String(C["VERSION_TEXT"]) == "v1.0", "version is v1.0")
 	check(C.has("BASE_HEAT") and near(float(C["BASE_HEAT"]), 12.0) and C.has("SUN_GOAL") and near(float(C["SUN_GOAL"]), 16000.0), "core constants set")
 	check(C.has("PHASE_NAMES") and C["PHASE_NAMES"].size() == 6 and String(C["PHASE_NAMES"][5]) == "Солнце", "six stages with the Sun finale")
-	check(C.has("ITEMS") and C["ITEMS"].size() == 9 and C.has("RELICS") and C["RELICS"].size() == 5, "9 fuels and 5 relics defined")
+	check(g.ITEMS.size() == 9 and g.RELICS.size() == 5, "9 fuels and 5 relics defined")
 	check(g.has_font, "Nunito and RubikBubbles fonts imported")
 	check(g.mode == 0 and g.tut_visible and g.tut_page == 0 and not g.tut_done, "new game starts on the fire with tutorial")
 	check(near(g.heat, 12.0, 0.01) and near(g.sparks, 0.0, 0.01) and g.phase == 0, "fresh start values")
@@ -317,7 +317,7 @@ func run():
 	check(g.cultist_count() == 3, "cult size grows to 3 at level 5")
 	g.ups["cult"] = 8
 	check(g.cultist_count() == 4, "cult caps at 4 cultists")
-	g.ups["heat"] = int(C["UP_MAX"][0])
+	g.ups["heat"] = int(g.UP_MAX[0])
 	check(g.up_maxed(0) and not g.buy_upgrade(0), "maxed upgrade cannot be bought")
 	g.flying = []
 	g.cult_t = 0.0
@@ -513,12 +513,12 @@ func run():
 	check(g.phase == 2 and g.max_phase_run == 5, "load reconciles current stage with actual heat")
 	var ups_clamped = true
 	for i in range(UP_KINDS_T.size()):
-		if int(g.ups[UP_KINDS_T[i]]) != int(C["UP_MAX"][i]):
+		if int(g.ups[UP_KINDS_T[i]]) != int(g.UP_MAX[i]):
 			ups_clamped = false
 	check(ups_clamped, "load clamps upgrade levels to max")
 	var rel_clamped = true
 	for i in range(RELIC_IDS_T.size()):
-		if g.relic_lvl(RELIC_IDS_T[i]) != int(C["RELICS"][i]["max"]):
+		if g.relic_lvl(RELIC_IDS_T[i]) != int(g.RELICS[i]["max"]):
 			rel_clamped = false
 	check(rel_clamped, "load clamps relic levels to max")
 	check(not g.tut_done, "old tutorial version reopens the tutorial")
