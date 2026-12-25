@@ -6,7 +6,7 @@ func _process(delta):
 		_resized()
 	update_cursor()
 	touch_update(delta)
-	if not tut_visible:
+	if not tut_visible and mode != 3:
 		play_time += delta
 		autosave_t += delta
 		for id in slot_cd.keys():
@@ -20,8 +20,10 @@ func _process(delta):
 			sparks_earned_total += inc
 		tick_rain(delta)
 		tick_sun(delta)
+		tick_star(delta)
 		tick_cult(delta)
 		update_phase()
+		update_feed(delta)
 		emit_particles(delta)
 		if autosave_t >= 5.0:
 			autosave_t = 0.0
@@ -145,6 +147,31 @@ func update_resting(delta):
 		if float(r["life"]) >= REST_LIFE:
 			spawn_smoke(r["pos"], 2)
 			resting.remove(i)
+
+
+func any_fuel_ready():
+	var vis = visible_items()
+	for k in range(vis.size()):
+		if float(slot_cd[int(vis[k])]) <= 0.0:
+			return true
+	return false
+
+
+func update_feed(delta):
+	# Удержание пальца на небе: после короткой задержки топливо летит в костёр само.
+	if not feed_ok or not pointer_down or hold != null or mode != 0 or tut_visible:
+		feed_t = 0.0
+		return
+	feed_t += delta
+	if feed_t < FEED_DELAY:
+		return
+	if not any_fuel_ready():
+		# всё на перезарядке — ждём молча, без спама «нельзя»
+		feed_t = FEED_DELAY
+		return
+	auto_throw_from(feed_pos)
+	feed_t = FEED_DELAY - FEED_INTERVAL
+	press_pos = Vector2(-9999, -9999)
 
 
 func update_flying(delta):

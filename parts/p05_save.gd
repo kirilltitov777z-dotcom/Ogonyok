@@ -27,6 +27,11 @@ func save_game():
 		cfg.set_value("ups", k, int(ups[k]))
 	for r in RELICS:
 		cfg.set_value("relics", String(r["id"]), relic_lvl(String(r["id"])))
+	for c in CAMP_CARDS:
+		var bid = String(c["id"])
+		cfg.set_value("boons", bid, boon_lvl(bid))
+	cfg.set_value("game", "camp_pending", camp_pending)
+	cfg.set_value("game", "stars", stars_caught)
 	cfg.save(SAVE_FILE)
 
 
@@ -69,8 +74,28 @@ func load_game():
 	for i in range(RELICS.size()):
 		var id = String(RELICS[i]["id"])
 		relics[id] = int(clamp(int(cfg.get_value("relics", id, 0)), 0, int(RELICS[i]["max"])))
+	for c in CAMP_CARDS:
+		var bid = String(c["id"])
+		boons[bid] = int(clamp(int(cfg.get_value("boons", bid, 0)), 0, int(c["max"])))
+	camp_pending = int(clamp(int(cfg.get_value("game", "camp_pending", 0)), 0, 1))
+	stars_caught = max(0, int(cfg.get_value("game", "stars", 0)))
+	star_guest = null
+	star_cd = 28.0
+	resting = []
+	camp_cards = []
+	mode = 0
+	feed_ok = false
+	feed_t = 0.0
 	for i in range(ITEMS.size()):
 		slot_cd[i] = 0.0
 	# солнечный финал: если Солнце уже побеждено, а жар просел — этап считаем по теплу
 	if sun_done and heat < float(PHASE_LEVELS[5]) and phase == 5:
 		phase = phase_for_heat(heat)
+	# невыбранный дар привала после перезапуска ждёт своей карточки
+	if camp_pending > 0 and tut_done:
+		camp_cards = roll_camp_cards()
+		if camp_cards.size() > 0:
+			mode = 3
+			compute_layout()
+		else:
+			camp_pending = 0

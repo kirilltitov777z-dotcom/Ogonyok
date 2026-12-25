@@ -87,6 +87,14 @@ func compute_layout():
 			R["reb_cards"].append(rc)
 			R["reb_btns"].append(Rect2(rc.end.x - 160.0, rc.position.y + rch * 0.5 - 24.0, 146.0, 48.0))
 
+		# привал: три карточки даров
+		var cp = Rect2(110.0, 64.0, 1060.0, 592.0)
+		R["camp_panel"] = cp
+		R["camp_cards"] = []
+		var ccw = (1060.0 - 72.0 - 48.0) / 3.0
+		for k in range(3):
+			R["camp_cards"].append(Rect2(146.0 + float(k) * (ccw + 24.0), 206.0, ccw, 416.0))
+
 		# обучение
 		var tp = Rect2(DW * 0.5 - 320.0, DH * 0.5 - 252.0, 640.0, 504.0)
 		R["tut_panel"] = tp
@@ -152,6 +160,13 @@ func compute_layout():
 			var rc2 = Rect2(36.0, rb2.position.y + 232.0 + float(k) * (prch + 8.0), prcw, prch)
 			R["reb_cards"].append(rc2)
 			R["reb_btns"].append(Rect2(rc2.position.x + 14.0, rc2.end.y - 56.0, rc2.size.x - 28.0, 44.0))
+
+		# привал: три карточки даров
+		var cp2 = Rect2(24.0, 216.0, 672.0, 704.0)
+		R["camp_panel"] = cp2
+		R["camp_cards"] = []
+		for k in range(3):
+			R["camp_cards"].append(Rect2(52.0, 324.0 + float(k) * 194.0, 616.0, 180.0))
 
 		# обучение
 		var tp2 = Rect2(24.0, 280.0, 672.0, 560.0)

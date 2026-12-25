@@ -42,10 +42,20 @@ func _press(p):
 	press_pos = p
 	pointer_down = true
 	hover = p
+	feed_ok = false
+	feed_t = 0.0
 	if tut_visible:
 		press_pos = Vector2(-9999, -9999)
 		if growr(R["tut_btn"], 6.0).has_point(p):
 			_on_tut_next()
+		return
+	if mode == 3:
+		# привал: ждём выбора одной из трёх карточек дара
+		press_pos = Vector2(-9999, -9999)
+		for i in range(R["camp_cards"].size()):
+			if R["camp_cards"][i].has_point(p):
+				pick_camp(i)
+				return
 		return
 	if mode == 1:
 		press_pos = Vector2(-9999, -9999)
@@ -115,6 +125,25 @@ func _press(p):
 			else:
 				press_pos = Vector2(-9999, -9999)
 			return
+	# звёздный гость: одно касание — и награда в кармане
+	if star_guest != null and p.distance_to(star_pos()) <= STAR_GUEST_TAP:
+		var rew = (STAR_GUEST_REWARD + 30.0 * float(phase)) * spark_mult()
+		sparks += rew
+		sparks_earned_run += rew
+		sparks_earned_total += rew
+		stars_caught += 1
+		var sp = star_pos()
+		add_floater("+" + fmt_num(rew) + " " + plural_sparks(int(round(rew))), sp + Vector2(0.0, -34.0), GOLD)
+		spawn_burst(sp, 18, [GOLD, CREAM, BLUE], 220.0)
+		flash_t = max(flash_t, 0.16)
+		flash_col = Color(1.0, 0.86, 0.50)
+		add_toast("Звёздный гость: +" + fmt_num(rew) + " " + plural_sparks(int(round(rew))))
+		play("relic")
+		star_guest = null
+		star_cd = 40.0 + randf() * 35.0
+		press_pos = Vector2(-9999, -9999)
+		save_game()
+		return
 	# подхват предмета, который упал рядом с костром
 	var near_i = -1
 	var near_d = PICKUP_RADIUS
@@ -132,12 +161,19 @@ func _press(p):
 		last_pointer = p
 		last_ms = OS.get_ticks_msec()
 		play("pick")
+		return
+	# нажатие на небо (вне хедера и панели слотов) — начало подкормки удержанием
+	if p.y >= float(R["header"].end.y) - 2.0 and not growr(R["slots_bar"], 2.0).has_point(p):
+		feed_ok = true
+		feed_pos = p
 
 
 func _drag(p):
 	hover = p
 	if OS.get_name() == "Android":
 		touch_move(p)
+	if feed_ok:
+		feed_pos = p
 	if hold == null:
 		return
 	var now_ms = OS.get_ticks_msec()
@@ -157,6 +193,8 @@ func _release(p):
 	var was_down = pointer_down
 	pointer_down = false
 	hover = p
+	feed_ok = false
+	feed_t = 0.0
 	if hold != null:
 		var h = hold
 		hold = null
@@ -199,6 +237,9 @@ func _release(p):
 func _go_back():
 	if tut_visible:
 		_on_tut_next()
+		return true
+	if mode == 3:
+		# дар привала обязателен: не даём закрыть панель кнопкой «назад»
 		return true
 	if mode != 0:
 		set_mode(0)

@@ -156,7 +156,7 @@ func draw_combo_badge():
 	if fl > 0.0:
 		draw_circle(Vector2(x + w * 0.5, y + h * 0.5), w * 0.5 + 14.0 * fl, Color(1.0, 0.86, 0.45, 0.16 * fl))
 	rrb(x, y, w, h, h * 0.5, bg, edge, 2.5)
-	var label = "КОМБО ×1,2" if armed else "СЕРИЯ " + str(combo) + "/" + str(COMBO_HITS)
+	var label = "КОМБО ×1,2" if armed else "СЕРИЯ " + str(combo) + "/" + str(combo_need())
 	var fs = fit_sz(label, w - 14.0, FONT_SMALL, 10, true)
 	txtc(x + w * 0.5, y + h * 0.5 - 1.0, label, fs, CREAM.linear_interpolate(GOLD, 0.45 + 0.55 * fl), true)
 

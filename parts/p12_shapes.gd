@@ -94,7 +94,115 @@ func draw_item_shape(item_id, cpos, rot=0.0, sc=1.0):
 		draw_circle(Vector2(-12, -12), 12.5, ink)
 		draw_circle(Vector2(-12, -12), 10.0, FLAME_CORE)
 		draw_spark(-12, -12, 8, GOLD)
+	elif item_id == 9:
+		# торф: спрессованные бурые брикеты с мхом и тлеющими искрами
+		draw_colored_polygon(PoolVector2Array([Vector2(-26, 4), Vector2(-20, -10), Vector2(2, -14), Vector2(14, -6), Vector2(8, 12), Vector2(-14, 16)]), ink)
+		draw_colored_polygon(PoolVector2Array([Vector2(-22, 3), Vector2(-17, -7), Vector2(0, -10), Vector2(10, -5), Vector2(5, 9), Vector2(-12, 12)]), Color(0.40, 0.29, 0.19))
+		draw_line(Vector2(-16, -4), Vector2(4, -6), Color(0.54, 0.40, 0.26), 3.0, true)
+		draw_line(Vector2(-12, 6), Vector2(6, 3), Color(0.30, 0.21, 0.14), 2.5, true)
+		draw_colored_polygon(PoolVector2Array([Vector2(2, 16), Vector2(4, 0), Vector2(20, -8), Vector2(28, 2), Vector2(22, 16)]), ink)
+		draw_colored_polygon(PoolVector2Array([Vector2(5, 13), Vector2(7, 2), Vector2(19, -5), Vector2(25, 2), Vector2(20, 13)]), Color(0.46, 0.33, 0.21))
+		draw_line(Vector2(8, 8), Vector2(22, 3), Color(0.60, 0.44, 0.28), 3.0, true)
+		draw_circle(Vector2(-16, -5), 3.6, Color(0.34, 0.50, 0.28))
+		draw_circle(Vector2(-10, -9), 2.8, Color(0.42, 0.58, 0.33))
+		draw_circle(Vector2(20, -3), 3.0, Color(0.34, 0.50, 0.28))
+		draw_circle(Vector2(-8, 4), 2.6, EMBER)
+		draw_circle(Vector2(14, 8), 2.4, FLAME_YEL)
+		draw_line(Vector2(-8, 4), Vector2(-3, 1), EMBER, 2.0, true)
+		draw_line(Vector2(14, 8), Vector2(18, 5), EMBER, 2.0, true)
+	elif item_id == 10:
+		# смоляной факел: рукоять, пропитанная смолой голова и многослойное пламя
+		draw_line(Vector2(2, 28), Vector2(-2, -2), ink, 10.0, true)
+		draw_line(Vector2(2, 28), Vector2(-2, -2), Color(0.50, 0.32, 0.18), 5.5, true)
+		rr(-11, -12, 18, 20, 5, ink)
+		rr(-8, -10, 12, 16, 4, Color(0.24, 0.17, 0.15))
+		draw_line(Vector2(-8, -4), Vector2(4, -6), ink, 3.0, true)
+		draw_line(Vector2(-8, 2), Vector2(4, 0), ink, 3.0, true)
+		draw_line(Vector2(-5, -8), Vector2(0, 2), Color(0.86, 0.52, 0.16), 2.5, true)
+		draw_circle(Vector2(-2, -16), 12.0, Color(1.0, 0.52, 0.14, 0.35))
+		draw_flame_layer(-2.0, -12.0, 20.0, 34.0, 2.0, FLAME_RED, 10)
+		draw_flame_layer(-2.0, -12.0, 14.0, 26.0, -1.5, FLAME_ORG, 10)
+		draw_flame_layer(-2.0, -12.0, 8.0, 17.0, 1.0, FLAME_YEL, 8)
+		draw_flame_layer(-2.0, -12.0, 4.5, 10.0, 0.0, FLAME_CORE, 8)
+	elif item_id == 11:
+		# янтарь: огранённый золотой самоцвет с бликом
+		draw_circle(Vector2(0, 2), 27.0, Color(1.0, 0.72, 0.26, 0.20))
+		draw_colored_polygon(PoolVector2Array([Vector2(0, -26), Vector2(19, -13), Vector2(23, 6), Vector2(10, 23), Vector2(0, 27), Vector2(-12, 21), Vector2(-23, 5), Vector2(-18, -13)]), ink)
+		draw_colored_polygon(PoolVector2Array([Vector2(0, -22), Vector2(16, -11), Vector2(19, 5), Vector2(8, 19), Vector2(0, 22), Vector2(-10, 17), Vector2(-19, 4), Vector2(-15, -11)]), Color(1.0, 0.68, 0.20))
+		draw_colored_polygon(PoolVector2Array([Vector2(0, -22), Vector2(16, -11), Vector2(3, -3), Vector2(-15, -11)]), Color(1.0, 0.86, 0.46))
+		draw_colored_polygon(PoolVector2Array([Vector2(3, -3), Vector2(19, 5), Vector2(8, 19), Vector2(0, 22)]), Color(0.92, 0.56, 0.14))
+		draw_colored_polygon(PoolVector2Array([Vector2(-15, -11), Vector2(3, -3), Vector2(0, 22), Vector2(-19, 4)]), Color(0.98, 0.74, 0.28))
+		draw_polyline(PoolVector2Array([Vector2(0, -22), Vector2(3, -3), Vector2(0, 22)]), Color(0.66, 0.40, 0.12, 0.7), 1.8, true)
+		draw_polyline(PoolVector2Array([Vector2(-15, -11), Vector2(3, -3), Vector2(19, 5)]), Color(0.66, 0.40, 0.12, 0.6), 1.8, true)
+		draw_spark(-3, -8, 9.0, Color(1.0, 1.0, 0.90, 0.92))
+		draw_spark(12, 10, 5.5, Color(1.0, 0.96, 0.80, 0.8))
 	base_tf()
+
+
+func draw_card_icon(kind, c, s):
+	# Круглая плашка дара привала с символом (8 видов).
+	var cols = [
+		Color(1.0, 0.74, 0.40),
+		Color(1.0, 0.86, 0.46),
+		Color(0.92, 0.66, 0.38),
+		Color(0.56, 0.82, 0.82),
+		Color(0.90, 0.44, 0.38),
+		Color(0.66, 0.80, 0.96),
+		Color(1.0, 0.90, 0.54),
+		Color(0.94, 0.74, 0.30)
+	]
+	var base = cols[kind % cols.size()]
+	draw_circle(c + Vector2(0.0, 2.0), s * 1.10, Color(0.10, 0.07, 0.09, 0.18))
+	draw_circle(c, s * 1.12, INK)
+	draw_circle(c, s, base)
+	draw_circle(c + Vector2(-s * 0.28, -s * 0.30), s * 0.42, Color(1.0, 1.0, 0.94, 0.22))
+	var dk = Color(0.16, 0.11, 0.10)
+	if kind == 0:
+		# пламя и линии ветра
+		draw_flame_layer(c.x - s * 0.18, c.y + s * 0.62, s * 0.72, s * 1.05, 0.0, dk, 8)
+		draw_flame_layer(c.x - s * 0.18, c.y + s * 0.62, s * 0.48, s * 0.68, 0.0, FLAME_YEL, 8)
+		draw_arc(Vector2(c.x + s * 0.48, c.y - s * 0.42), s * 0.26, PI * 0.5, PI * 1.6, 8, dk, s * 0.16, true)
+		draw_line(Vector2(c.x + s * 0.26, c.y - s * 0.16), Vector2(c.x + s * 0.92, c.y - s * 0.16), dk, s * 0.15, true)
+		draw_line(Vector2(c.x + s * 0.10, c.y + s * 0.06), Vector2(c.x + s * 0.76, c.y + s * 0.06), dk, s * 0.15, true)
+	elif kind == 1:
+		draw_spark(c.x, c.y, s * 0.92, dk)
+		draw_spark(c.x, c.y, s * 0.54, CREAM)
+		draw_circle(c + Vector2(s * 0.62, -s * 0.58), s * 0.16, dk)
+	elif kind == 2:
+		# смоляная капля
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x, c.y - s * 0.92), Vector2(c.x + s * 0.56, c.y + s * 0.16), Vector2(c.x - s * 0.56, c.y + s * 0.16)]), dk)
+		draw_circle(Vector2(c.x, c.y + s * 0.28), s * 0.60, dk)
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x, c.y - s * 0.62), Vector2(c.x + s * 0.36, c.y + s * 0.18), Vector2(c.x - s * 0.36, c.y + s * 0.18)]), Color(1.0, 0.78, 0.42))
+		draw_circle(Vector2(c.x, c.y + s * 0.28), s * 0.42, Color(1.0, 0.78, 0.42))
+		draw_circle(Vector2(c.x - s * 0.16, c.y + s * 0.16), s * 0.13, CREAM)
+	elif kind == 3:
+		# двойной шеврон «быстрее»
+		for k in range(2):
+			var ox = c.x - s * 0.30 + float(k) * s * 0.46
+			draw_polyline(PoolVector2Array([Vector2(ox - s * 0.22, c.y - s * 0.44), Vector2(ox + s * 0.20, c.y), Vector2(ox - s * 0.22, c.y + s * 0.44)]), dk, s * 0.26, true)
+	elif kind == 4:
+		# подковообразный магнит
+		draw_arc(Vector2(c.x, c.y), s * 0.54, PI, TAU, 16, dk, s * 0.36, true)
+		draw_rect(Rect2(c.x - s * 0.72, c.y, s * 0.36, s * 0.52), dk)
+		draw_rect(Rect2(c.x + s * 0.36, c.y, s * 0.36, s * 0.52), dk)
+		draw_rect(Rect2(c.x - s * 0.72, c.y + s * 0.44, s * 0.36, s * 0.26), CREAM)
+		draw_rect(Rect2(c.x + s * 0.36, c.y + s * 0.44, s * 0.36, s * 0.26), CREAM)
+	elif kind == 5:
+		# глаз
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x - s * 0.92, c.y), Vector2(c.x, c.y - s * 0.58), Vector2(c.x + s * 0.92, c.y), Vector2(c.x, c.y + s * 0.58)]), dk)
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x - s * 0.62, c.y), Vector2(c.x, c.y - s * 0.36), Vector2(c.x + s * 0.62, c.y), Vector2(c.x, c.y + s * 0.36)]), CREAM)
+		draw_circle(c, s * 0.34, dk)
+		draw_circle(c + Vector2(-s * 0.10, -s * 0.10), s * 0.12, CREAM)
+	elif kind == 6:
+		# молния
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x + s * 0.18, c.y - s * 0.92), Vector2(c.x - s * 0.52, c.y + s * 0.10), Vector2(c.x - s * 0.04, c.y + s * 0.10), Vector2(c.x - s * 0.22, c.y + s * 0.92), Vector2(c.x + s * 0.54, c.y - s * 0.14), Vector2(c.x + s * 0.06, c.y - s * 0.14)]), dk)
+	elif kind == 7:
+		# медовый родник: капля и блёстка
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x - s * 0.10, c.y - s * 0.86), Vector2(c.x + s * 0.42, c.y + s * 0.02), Vector2(c.x - s * 0.62, c.y + s * 0.02)]), dk)
+		draw_circle(Vector2(c.x - s * 0.10, c.y + s * 0.20), s * 0.52, dk)
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x - s * 0.10, c.y - s * 0.54), Vector2(c.x + s * 0.24, c.y + s * 0.04), Vector2(c.x - s * 0.44, c.y + s * 0.04)]), Color(1.0, 0.84, 0.38))
+		draw_circle(Vector2(c.x - s * 0.10, c.y + s * 0.20), s * 0.34, Color(1.0, 0.84, 0.38))
+		draw_spark(c.x + s * 0.52, c.y - s * 0.52, s * 0.34, CREAM)
 
 
 func draw_up_icon(idx, c, s):

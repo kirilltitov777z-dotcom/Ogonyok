@@ -8,24 +8,28 @@ func phase_for_heat(h):
 	return p
 
 
+func boon_lvl(id):
+	return int(boons.get(id, 0))
+
+
 func heat_mult():
-	return (1.0 + 0.15 * float(ups["heat"])) * (1.0 + 0.30 * float(relic_lvl("soul")))
+	return (1.0 + 0.15 * float(ups["heat"])) * (1.0 + 0.30 * float(relic_lvl("soul"))) * (1.0 + 0.25 * float(boon_lvl("dry")))
 
 
 func spark_mult():
-	return (1.0 + 0.15 * float(ups["sparks"])) * (1.0 + 0.25 * float(relic_lvl("gold")))
+	return (1.0 + 0.15 * float(ups["sparks"])) * (1.0 + 0.25 * float(relic_lvl("gold"))) * (1.0 + 0.25 * float(boon_lvl("birch")))
 
 
 func burn_mult():
-	return max(0.12, (1.0 - 0.08 * float(ups["burn"])) * (1.0 - 0.08 * float(relic_lvl("hearth"))))
+	return max(0.12, (1.0 - 0.08 * float(ups["burn"])) * (1.0 - 0.08 * float(relic_lvl("hearth"))) * pow(0.88, float(boon_lvl("resin"))))
 
 
 func slot_cd_mult():
-	return max(0.25, (1.0 - 0.07 * float(ups["hands"])) * (1.0 - 0.10 * float(relic_lvl("hearth"))))
+	return max(0.25, (1.0 - 0.07 * float(ups["hands"])) * (1.0 - 0.10 * float(relic_lvl("hearth"))) * pow(0.88, float(boon_lvl("sleight"))))
 
 
 func income_per_sec():
-	return 0.025 * float(ups["income"]) * heat * spark_mult()
+	return 0.025 * float(ups["income"]) * heat * spark_mult() * (1.0 + 0.30 * float(boon_lvl("dew")))
 
 
 func item_cooldown(id):
@@ -92,6 +96,60 @@ func buy_upgrade(idx):
 	else:
 		add_toast(UP_NAMES[idx] + ": ур. " + str(int(ups[kind])))
 	save_game()
+	return true
+
+
+func roll_camp_cards():
+	var pool = []
+	for c in CAMP_CARDS:
+		if boon_lvl(String(c["id"])) < int(c["max"]):
+			pool.append(String(c["id"]))
+	var out = []
+	while out.size() < 3 and pool.size() > 0:
+		var k = randi() % pool.size()
+		out.append(pool[k])
+		pool.remove(k)
+	return out
+
+
+func open_camp(ph):
+	# Привал: выбираем один из трёх даров; пока панель открыта, игра на паузе.
+	camp_cards = roll_camp_cards()
+	if camp_cards.size() == 0:
+		on_new_phase(ph)
+		return
+	camp_pending = 1
+	mode = 3
+	pending_rebirth = false
+	hold = null
+	pointer_down = false
+	feed_ok = false
+	feed_t = 0.0
+	phase_pulse = 1.0
+	compute_layout()
+	update()
+
+
+func pick_camp(slot):
+	if mode != 3 or slot < 0 or slot >= camp_cards.size():
+		return false
+	var id = String(camp_cards[slot])
+	var maxl = 1
+	var nm = id
+	for c in CAMP_CARDS:
+		if String(c["id"]) == id:
+			maxl = int(c["max"])
+			nm = String(c["name"])
+	boons[id] = clamp(boon_lvl(id) + 1, 0, maxl)
+	camp_pending = 0
+	camp_cards = []
+	mode = 0
+	play("buy")
+	add_toast("Дар привала: " + nm + " · ур. " + str(boon_lvl(id)))
+	compute_layout()
+	on_new_phase(phase)
+	save_game()
+	update()
 	return true
 
 
@@ -171,6 +229,15 @@ func do_rebirth():
 	combo = 0
 	combo_armed = false
 	combo_flash = 0.0
+	boons = {}
+	for c in CAMP_CARDS:
+		boons[String(c["id"])] = 0
+	camp_pending = 0
+	camp_cards = []
+	star_guest = null
+	star_cd = 28.0
+	feed_ok = false
+	feed_t = 0.0
 	hold = null
 	pointer_down = false
 	cult_t = 0.0
@@ -202,7 +269,7 @@ func update_phase():
 				sparks_earned_run += rew
 				sparks_earned_total += rew
 				add_floater("+" + fmt_num(rew) + " искр", fire_pos() + Vector2(0.0, -110.0), GOLD)
-			on_new_phase(phase)
+			open_camp(phase)
 	elif np < phase and not sun_active:
 		phase = np
 
@@ -217,9 +284,9 @@ func on_new_phase(p):
 	elif p == 3:
 		show_banner("ИНФЕРНО", "Новое топливо: Порох и Сухостой. Возрождение открыто!")
 	elif p == 4:
-		show_banner("ОГНЕННЫЙ ШТОРМ", "Новое топливо: Комета. Совсем немного до Солнца!")
+		show_banner("ОГНЕННЫЙ ШТОРМ", "Новое топливо: Торф и Комета. Совсем немного до Солнца!")
 	elif p == 5:
-		show_banner("СОЛНЦЕ", "Держи жар выше 16 000 — и оно отступит!")
+		show_banner("СОЛНЦЕ", "Новое топливо: Смоляной факел и Янтарь. Держи жар выше 16 000 — и Солнце отступит!")
 
 
 func tick_sun(delta):
@@ -289,7 +356,7 @@ func tick_rain(delta):
 
 func cultist_count():
 	var lvl = int(ups["cult"])
-	if lvl <= 0 or max_phase_run < 2:
+	if lvl <= 0 or max_phase_run < 1:
 		return 0
 	return min(4, 1 + int((lvl - 1) / 2))
 
@@ -359,16 +426,62 @@ func burn_radius():
 
 
 func magnet_radius():
-	return MAGNET_RADIUS
+	return MAGNET_RADIUS * (1.0 + 0.40 * float(boon_lvl("wind")))
 
 
 func aim_angle():
-	return AIM_ANGLE_DEG
+	return min(45.0, AIM_ANGLE_DEG + 10.0 * float(boon_lvl("eye")))
+
+
+func combo_need():
+	if boon_lvl("spark") > 0:
+		return 2
+	return COMBO_HITS
 
 
 func combo_miss():
 	combo = 0
 	combo_armed = false
+
+
+func star_pos():
+	if star_guest == null:
+		return Vector2(-9999.0, -9999.0)
+	return Vector2(float(star_guest["x"]), float(star_guest["y"]))
+
+
+func spawn_star_guest():
+	# Звёздный гость садится на землю подальше от костра.
+	var gy = float(R.get("ground_y", DH - 140.0))
+	var fx = fire_pos().x
+	var x = fx + 220.0
+	if x > DW - 24.0:
+		x = fx - 220.0
+	for i in range(12):
+		var cx = (0.12 + 0.76 * randf()) * DW
+		if abs(cx - fx) > 180.0:
+			x = cx
+			break
+	star_guest = {"x": x, "y": gy - 30.0, "life": STAR_GUEST_LIFE, "rot": 0.0, "fresh": 0.0}
+	star_cd = 0.0
+	play("relic", -8.0)
+	add_toast("Звёздный гость! Успей коснуться — подарит искры")
+
+
+func tick_star(delta):
+	if star_guest != null:
+		star_guest["life"] = float(star_guest["life"]) - delta
+		star_guest["rot"] = float(star_guest["rot"]) + delta * 1.4
+		star_guest["fresh"] = min(1.0, float(star_guest["fresh"]) + delta * 2.5)
+		if float(star_guest["life"]) <= 0.0:
+			star_guest = null
+			star_cd = 26.0 + randf() * 14.0
+		return
+	if max_phase_run < 1:
+		return
+	star_cd -= delta
+	if star_cd <= 0.0:
+		spawn_star_guest()
 
 
 func apply_burn(h, s, pos, combo_ok=true):
@@ -383,7 +496,7 @@ func apply_burn(h, s, pos, combo_ok=true):
 			spawn_burst(pos, 6, [GOLD, CREAM], 140.0)
 		else:
 			combo += 1
-			if combo >= COMBO_HITS:
+			if combo >= combo_need():
 				combo_armed = true
 				combo_flash = 1.0
 				add_floater("КОМБО ×1,2!", pos + Vector2(0.0, -52.0), GOLD)

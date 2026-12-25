@@ -11,6 +11,7 @@ func _draw():
 	draw_set_transform(off + sh * ui_scale, 0.0, Vector2(ui_scale, ui_scale))
 	draw_sky()
 	draw_backdrop()
+	draw_star_guest()
 	draw_cultists()
 	draw_fire()
 	draw_particles_layer()
@@ -25,6 +26,8 @@ func _draw():
 		draw_upgrades_panel()
 	elif mode == 2:
 		draw_rebirth_panel()
+	elif mode == 3:
+		draw_camp_panel()
 	if tut_visible:
 		draw_tutorial()
 	draw_banner()
@@ -141,6 +144,40 @@ func draw_backdrop():
 		var gx = (float(i) * 0.043 + 0.013) * DW
 		var gh = 6.0 + 5.0 * sin(float(i) * 1.9)
 		draw_line(Vector2(gx, gy + 1.0), Vector2(gx + 4.0 * sin(float(i) * 3.1), gy - gh), gcol_l, 2.5, true)
+
+
+func draw_star_guest():
+	if star_guest == null:
+		return
+	var p = star_pos()
+	var left = clamp(float(star_guest["life"]) / STAR_GUEST_LIFE, 0.0, 1.0)
+	var rot = float(star_guest["rot"])
+	var pulse = 0.5 + 0.5 * sin(t * 5.0)
+	var pop = clamp(float(star_guest["fresh"]), 0.0, 1.0)
+	# мягкое сияние, ореол и тень на земле
+	draw_circle(p + Vector2(0.0, 24.0), 16.0, Color(0.0, 0.0, 0.0, 0.25))
+	draw_circle(p, 48.0 + 6.0 * pulse, Color(1.0, 0.82, 0.40, 0.10 + 0.05 * pulse))
+	draw_circle(p, 28.0 + 4.0 * pulse, Color(1.0, 0.90, 0.55, 0.16 + 0.08 * pulse))
+	# тающая дуга-таймер
+	draw_arc(p, 34.0, -PI * 0.5, -PI * 0.5 + TAU, 36, Color(0.0, 0.0, 0.0, 0.38), 5.0, true)
+	draw_arc(p, 34.0, -PI * 0.5, -PI * 0.5 + TAU * left, 36, Color(1.0, 0.86, 0.42, 0.95), 4.0, true)
+	# лучи-искорки
+	for i in range(6):
+		var a = rot * 0.6 + float(i) * TAU / 6.0
+		var r0 = 20.0 + 2.0 * sin(t * 6.0 + float(i))
+		var r1 = r0 + 6.0 + 4.0 * pulse
+		draw_line(p + Vector2(cos(a), sin(a)) * r0, p + Vector2(cos(a), sin(a)) * r1, Color(1.0, 0.92, 0.60, 0.75), 3.0, true)
+	# пятиконечная звезда
+	var sr = 15.0 + 4.0 * pop + 1.5 * pulse
+	draw_colored_polygon(star_pts(p.x, p.y, sr + 2.5, (sr + 2.5) * 0.46, 5, rot - PI * 0.5), Color(0.06, 0.05, 0.12))
+	draw_colored_polygon(star_pts(p.x, p.y, sr, sr * 0.46, 5, rot - PI * 0.5), Color(1.0, 0.84, 0.34))
+	draw_colored_polygon(star_pts(p.x, p.y, sr * 0.66, sr * 0.30, 5, rot - PI * 0.5), Color(1.0, 0.96, 0.72))
+	draw_circle(p + Vector2(-3.5, -3.5), 2.4, Color(1.0, 1.0, 0.92, 0.9))
+	# блёстки вокруг
+	for i in range(3):
+		var a5 = t * 1.5 + float(i) * TAU / 3.0
+		var bp = p + Vector2(cos(a5), sin(a5) * 0.7) * (30.0 + 4.0 * sin(t * 4.0 + float(i) * 2.0))
+		draw_circle(bp, 2.2 + 1.2 * pulse, Color(0.75, 0.88, 1.0, 0.85))
 
 
 func draw_cultists():

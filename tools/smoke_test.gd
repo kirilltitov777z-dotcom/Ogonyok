@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Дымовой тест ОГОНЬКА v1.0 для CI.
+# Дымовой тест игры для CI.
 # Запуск: godot --headless -s tools/smoke_test.gd
 
 const UP_KINDS_T = ["heat", "sparks", "burn", "hands", "cult", "income"]
@@ -86,6 +86,24 @@ func reset_run():
 		g.relics[r] = 0
 	for i in range(g.ITEMS.size()):
 		g.slot_cd[i] = 0.0
+	for c in g.CAMP_CARDS:
+		g.boons[String(c["id"])] = 0
+	g.camp_pending = 0
+	g.camp_cards = []
+	g.feed_ok = false
+	g.feed_t = 0.0
+	g.feed_pos = Vector2(0, 0)
+	g.star_guest = null
+	g.star_cd = 999.0
+	g.stars_caught = 0
+
+
+func pick_first_card():
+	var cc = center(g.R["camp_cards"][0])
+	var cid = String(g.camp_cards[0])
+	g._press(cc)
+	g._release(cc)
+	return cid
 
 
 func check_layout(w, h, label):
@@ -150,6 +168,14 @@ func check_layout(w, h, label):
 		ok_rb = ok_rb and not rects_overlap(rc, g.R["rebirth_btn"]) and not rects_overlap(rc, g.R["reb_chip"])
 	check(ok_rb, label + ": rebirth summary, 5 relic cards and buttons fit")
 
+	var cp = g.R["camp_panel"]
+	var ok_camp = rect_in(cp, full) and g.R["camp_cards"].size() == 3
+	for i in range(3):
+		ok_camp = ok_camp and rect_in(g.R["camp_cards"][i], cp)
+		for j in range(i):
+			ok_camp = ok_camp and not rects_overlap(g.R["camp_cards"][i], g.R["camp_cards"][j])
+	check(ok_camp, label + ": camp boon panel and 3 cards fit")
+
 	var tp = g.R["tut_panel"]
 	var tb = g.R["tut_btn"]
 	check(rect_in(tp, full) and rect_in(tb, tp), label + ": tutorial panel and button fit")
@@ -178,7 +204,15 @@ func run():
 	check(C.has("VERSION_TEXT") and String(C["VERSION_TEXT"]) == "v1.0", "version is v1.0")
 	check(C.has("BASE_HEAT") and near(float(C["BASE_HEAT"]), 12.0) and C.has("SUN_GOAL") and near(float(C["SUN_GOAL"]), 16000.0), "core constants set")
 	check(C.has("PHASE_NAMES") and C["PHASE_NAMES"].size() == 6 and String(C["PHASE_NAMES"][5]) == "Солнце", "six stages with the Sun finale")
-	check(g.ITEMS.size() == 9 and g.RELICS.size() == 5, "9 fuels and 5 relics defined")
+	check(C.has("BASE_BURN") and near(float(C["BASE_BURN"]), 0.032, 0.0001) and C.has("CULT_BASE") and near(float(C["CULT_BASE"]), 3.4, 0.001), "easier fire constants set")
+	check(C.has("FEED_DELAY") and near(float(C["FEED_DELAY"]), 0.35, 0.001) and C.has("FEED_INTERVAL") and near(float(C["FEED_INTERVAL"]), 0.26, 0.001), "hold-to-feed constants set")
+	check(C.has("STAR_GUEST_LIFE") and near(float(C["STAR_GUEST_LIFE"]), 7.0, 0.001) and C.has("STAR_GUEST_TAP") and near(float(C["STAR_GUEST_TAP"]), 46.0, 0.001) and C.has("STAR_GUEST_REWARD") and near(float(C["STAR_GUEST_REWARD"]), 40.0, 0.001), "star guest constants set")
+	check(C.has("SAVE_TUT_VERSION") and int(C["SAVE_TUT_VERSION"]) == 2, "tutorial save version bumped")
+	check(g.ITEMS.size() == 12 and g.RELICS.size() == 5 and g.CAMP_CARDS.size() == 8, "12 fuels, 5 relics and 8 camp boons defined")
+	check(String(g.ITEMS[8]["name"]) == "Торф" and String(g.ITEMS[9]["name"]) == "Комета" and String(g.ITEMS[10]["name"]) == "Смоляной факел" and String(g.ITEMS[11]["name"]) == "Янтарь", "new fuels are named")
+	check(int(g.ITEMS[8]["unlock"]) == 4 and int(g.ITEMS[9]["unlock"]) == 4 and int(g.ITEMS[10]["unlock"]) == 5 and int(g.ITEMS[11]["unlock"]) == 5, "new fuels unlock on storm and sun stages")
+	check(int(g.UP_REQ[4]) == 1 and int(g.UP_REQ[5]) == 1 and String(g.UP_DESCS[3]) == "+7% скорость перезарядки слотов", "cult and income open at stage 1 and hands text is updated")
+	check(g.boons.has("dry") and g.boons.has("birch") and g.boons.has("resin") and g.boons.has("sleight") and g.boons.has("wind") and g.boons.has("eye") and g.boons.has("spark") and g.boons.has("dew"), "all eight boon slots start at zero")
 	check(g.has_font and g.fdata_body != null and g.fdata_title != null, "Alegreya Sans body and bold fonts imported")
 	var ff = File.new()
 	check(ff.file_exists("res://fonts/AlegreyaSans-Regular.ttf") and ff.file_exists("res://fonts/AlegreyaSans-Bold.ttf"), "font files live in res://fonts")
@@ -201,7 +235,7 @@ func run():
 	var no_links = gf.open("res://game.gd", File.READ) == OK
 	if no_links:
 		var gsrc = gf.get_as_text().to_lower()
-		no_links = gsrc.find("github") < 0 and gsrc.find("http") < 0 and gsrc.find("discord") < 0 and gsrc.find("t.me") < 0
+		no_links = gsrc.find("github") < 0 and gsrc.find("http") < 0 and gsrc.find("discord") < 0 and gsrc.find("t.me") < 0 and gsrc.find("share") < 0
 		gf.close()
 	check(no_links, "game source has no external links")
 
@@ -305,11 +339,13 @@ func run():
 	var h0 = g.heat
 	var s0 = g.sparks
 	g.burn_fuel(2, g.fire_pos())
-	check(near(g.heat, h0 + 14.0 * g.heat_mult(), 0.01) and near(g.sparks, s0 + 3.0 * g.spark_mult(), 0.01), "log adds its heat and sparks")
+	check(near(g.heat, h0 + 20.0 * g.heat_mult(), 0.01) and near(g.sparks, s0 + 4.0 * g.spark_mult(), 0.01), "log adds its heat and sparks")
+	check(g.combo == 2 and not g.combo_armed, "second burn in a row only builds the combo")
 	var h1 = g.heat
 	var s1 = g.sparks
 	g.burn_fuel(-1, g.fire_pos())
 	check(g.heat > h1 and g.sparks > s1, "unknown fuel still burns for small gain")
+	check(g.combo == 3 and g.combo_armed, "third burn in a row arms the combo")
 
 	# умный бросок: наведение, магнит, предпросмотр, отдых, комбо
 	reset_run()
@@ -449,7 +485,10 @@ func run():
 	g._release(g.fire_pos())
 	check(g.combo == 1 and g.burns_total == 1, "instant burn by dragging counts toward the combo")
 
-	# этапы
+	# этапы и дары привала
+	reset_run()
+	g._resized()
+	yield(self, "idle_frame")
 	g.heat = 39.0
 	g.update_phase()
 	check(g.phase == 0, "heat 39 stays at campfire stage")
@@ -458,24 +497,48 @@ func run():
 	g.update_phase()
 	check(g.phase == 1 and g.max_phase_run == 1, "heat 45 promotes to stage 1")
 	check(near(g.sparks, sp_arr0 + 25.0, 0.01) and g.sparks_earned_run > 0.0, "stage reward pays sparks")
+	check(g.mode == 3 and g.camp_pending == 1 and g.camp_cards.size() == 3, "new stage opens the camp with three boons")
+	check(String(g.camp_cards[0]) != String(g.camp_cards[1]) and String(g.camp_cards[0]) != String(g.camp_cards[2]) and String(g.camp_cards[1]) != String(g.camp_cards[2]), "camp offers three distinct boons")
+	check(g._go_back() and g.mode == 3, "back does not skip the camp choice")
+	var heat_camp = g.heat
+	var pt_camp = g.play_time
+	g._process(1.0)
+	check(g.mode == 3 and near(g.heat, heat_camp, 0.001) and near(g.play_time, pt_camp, 0.001), "camp pauses the fire and timers")
+	check(not g.pick_camp(5) and not g.pick_camp(-1) and g.mode == 3, "camp refuses an invalid card slot")
+	var first_card = String(g.camp_cards[0])
+	g._press(center(g.R["camp_cards"][0]))
+	g._release(center(g.R["camp_cards"][0]))
+	check(g.boon_lvl(first_card) == 1 and g.mode == 0 and g.camp_pending == 0 and g.camp_cards.size() == 0, "tapping a camp card grants the boon and returns to the fire")
+	check(g.toast_text.find("Дар привала") >= 0 and g.banner_text == "КОСТЁР", "camp choice adds a toast and shows the stage banner")
 	check(g.visible_items().size() == 4 and g.item_unlocked(3), "stage 1 unlocks coal")
 	g.heat = 200.0
 	g.update_phase()
-	check(g.phase == 2 and g.max_phase_run == 2 and g.visible_items().size() == 6, "stage 2 unlocks oil and firework, six slots full")
+	check(g.phase == 2 and g.max_phase_run == 2 and g.mode == 3 and g.camp_cards.size() == 3, "stage 2 opens the camp again")
+	var c2 = pick_first_card()
+	check(g.boon_lvl(c2) >= 1 and g.mode == 0 and g.camp_pending == 0 and g.banner_text == "ПОЖАР", "stage 2 camp pick resumes with the fire banner")
+	check(g.visible_items().size() == 6, "stage 2 unlocks oil and firework, six slots full")
 	g.heat = 900.0
 	g.update_phase()
-	check(g.phase == 3 and g.max_phase_run == 3 and g.visible_items().size() == 6, "stage 3 shows the last six fuels")
+	check(g.phase == 3 and g.max_phase_run == 3 and g.mode == 3 and g.camp_cards.size() == 3, "stage 3 opens the camp")
+	pick_first_card()
+	check(g.mode == 0 and g.visible_items().size() == 6 and g.banner_text == "ИНФЕРНО", "stage 3 keeps six slots after the camp")
 	var vis3 = g.visible_items()
 	check(int(vis3[0]) == 2 and int(vis3[5]) == 7, "stage 3 slots show log..deadwood")
 	g.heat = 3500.0
 	g.update_phase()
-	check(g.phase == 4 and g.max_phase_run == 4 and int(g.visible_items()[5]) == 8, "stage 4 unlocks comet in last slot")
+	check(g.phase == 4 and g.max_phase_run == 4 and g.mode == 3 and g.camp_cards.size() == 3, "stage 4 opens the camp")
+	pick_first_card()
+	var vis4 = g.visible_items()
+	check(g.mode == 0 and g.visible_items().size() == 6 and g.item_unlocked(8) and int(vis4[4]) == 8 and int(vis4[5]) == 9 and g.banner_text == "ОГНЕННЫЙ ШТОРМ", "stage 4 unlocks peat and comet")
 	g.heat = 13000.0
 	g.update_phase()
-	check(g.phase == 5 and g.max_phase_run == 5, "heat 13000 reaches Sun stage")
+	check(g.phase == 5 and g.max_phase_run == 5 and g.mode == 3 and g.camp_cards.size() == 3, "heat 13000 reaches Sun stage and opens the camp")
+	pick_first_card()
+	var vis5 = g.visible_items()
+	check(g.mode == 0 and int(vis5[0]) == 6 and int(vis5[5]) == 11 and g.item_unlocked(10) and g.item_unlocked(11) and g.banner_text == "СОЛНЦЕ", "stage 5 unlocks torch and amber")
 	g.heat = 10.0
 	g.update_phase()
-	check(g.phase == 0 and g.max_phase_run == 5, "cooling down lowers current stage but keeps record")
+	check(g.phase == 0 and g.max_phase_run == 5 and g.mode == 0, "cooling down lowers current stage but keeps record")
 
 	# улучшения
 	reset_run()
@@ -493,7 +556,9 @@ func run():
 	var save_mpr = g.max_phase_run
 	g.max_phase_run = 0
 	g.ups["cult"] = 0
-	check(g.up_locked(4) and not g.buy_upgrade(4), "cult is locked before stage 2")
+	check(g.up_locked(4) and g.up_locked(5) and not g.buy_upgrade(4), "cult and income are locked before stage 1")
+	g.max_phase_run = 1
+	check(not g.up_locked(4) and not g.up_locked(5), "cult and income unlock at stage 1")
 	g.max_phase_run = save_mpr
 	g.sparks = 5000.0
 	check(g.buy_upgrade(4) and int(g.ups["cult"]) == 1 and g.cultist_count() == 1, "cult upgrade founds the cult")
@@ -516,7 +581,177 @@ func run():
 			any_anim = true
 	check(any_anim, "cultist throw animation triggers")
 
+	# дары привала: математика бонусов
+	reset_run()
+	g.boons["dry"] = 2
+	g.boons["birch"] = 2
+	g.boons["resin"] = 2
+	g.boons["sleight"] = 2
+	g.boons["wind"] = 1
+	g.boons["eye"] = 1
+	g.boons["dew"] = 2
+	check(near(g.heat_mult(), 1.5, 0.001), "dry wind boon adds +25% heat per level")
+	check(near(g.spark_mult(), 1.5, 0.001), "birch boon adds +25% sparks per level")
+	check(near(g.burn_mult(), 0.88 * 0.88, 0.001), "resin boon slows burn by 12% per level")
+	check(near(g.slot_cd_mult(), 0.88 * 0.88, 0.001), "sleight boon speeds slots by 12% per level")
+	check(near(g.item_cooldown(0), 0.65 * 0.88 * 0.88, 0.001), "slot cooldown uses the sleight boon")
+	check(near(g.magnet_radius(), 60.0 * 1.4, 0.01), "wind boon widens the magnet by 40% per level")
+	check(near(g.aim_angle(), 35.0, 0.001), "eye boon widens the aim cone by 10 degrees")
+	g.boons["eye"] = 2
+	check(near(g.aim_angle(), 45.0, 0.001), "aim cone grows with more eye boon levels")
+	g.boons["eye"] = 3
+	check(near(g.aim_angle(), 45.0, 0.001), "aim cone caps at 45 degrees")
+	g.ups["income"] = 1
+	g.heat = 100.0
+	check(near(g.income_per_sec(), 0.025 * 100.0 * g.spark_mult() * 1.6, 0.001), "dew boon boosts passive income by 30% per level")
+	reset_run()
+	g._resized()
+	yield(self, "idle_frame")
+	var fp_b = g.fire_pos()
+	var pos_b = fp_b + Vector2(-300.0, -200.0)
+	var ang_b = (fp_b - pos_b).angle() + deg2rad(34.0)
+	var v34 = Vector2(600.0 * cos(ang_b), 600.0 * sin(ang_b))
+	check(g.aim_assist(pos_b, v34) == v34, "a 34 degree flick is outside the base aim cone")
+	g.boons["eye"] = 1
+	check(g.aim_assist(pos_b, v34) != v34, "eye boon widens assist to catch a 34 degree flick")
+	g.boons["eye"] = 0
+	g.boons["spark"] = 1
+	check(g.combo_need() == 2, "spark boon shortens the combo to two hits")
+	g.burn_fuel(2, g.fire_pos())
+	check(g.combo == 1 and not g.combo_armed, "first hit with spark boon only starts the combo")
+	g.burn_fuel(2, g.fire_pos())
+	check(g.combo == 2 and g.combo_armed, "second hit arms the combo with spark boon")
+	var s_spk = g.sparks
+	g.burn_fuel(2, g.fire_pos())
+	check(g.combo == 0 and not g.combo_armed and near(g.sparks - s_spk, 4.0 * g.spark_mult() * 1.2, 0.01), "armed spark combo pays +20% and resets")
+	reset_run()
+	var r1 = g.roll_camp_cards()
+	var r2 = g.roll_camp_cards()
+	var uniq1 = r1.size() == 3 and String(r1[0]) != String(r1[1]) and String(r1[0]) != String(r1[2]) and String(r1[1]) != String(r1[2])
+	var uniq2 = r2.size() == 3 and String(r2[0]) != String(r2[1]) and String(r2[0]) != String(r2[2]) and String(r2[1]) != String(r2[2])
+	check(uniq1 and uniq2, "camp roll always offers three distinct cards")
+	g.boons["spark"] = 1
+	var spark_seen = false
+	var roll_sizes_ok = true
+	for ri in range(20):
+		var rr = g.roll_camp_cards()
+		if rr.size() != 3:
+			roll_sizes_ok = false
+		for rj in range(rr.size()):
+			if String(rr[rj]) == "spark":
+				spark_seen = true
+	check(roll_sizes_ok and not spark_seen, "maxed spark boon never appears in the camp roll")
+	reset_run()
+
+	# подкормка удержанием
+	g._resized()
+	yield(self, "idle_frame")
+	var p_feed = Vector2(g.DW * 0.5, float(g.R["header"].end.y) + 140.0)
+	check(p_feed.y < float(g.R["ground_y"]), "feed test point sits over the sky, not the fire")
+	g._press(p_feed)
+	check(g.feed_ok and g.feed_pos == p_feed and g.hold == null and g.pointer_down, "pressing the sky arms hold-to-feed")
+	g.update_feed(0.30)
+	check(g.thrown_total == 0, "hold-to-feed waits for its initial delay")
+	g.update_feed(0.06)
+	check(g.thrown_total == 1, "hold-to-feed throws the first fuel after the delay")
+	g.update_feed(0.20)
+	check(g.thrown_total == 1, "hold-to-feed waits between throws")
+	g.update_feed(0.07)
+	check(g.thrown_total == 2, "hold-to-feed keeps throwing while the finger is held")
+	g._release(p_feed)
+	check(not g.feed_ok and not g.pointer_down, "releasing the sky stops hold-to-feed")
+	var th_feed = g.thrown_total
+	g.update_feed(1.0)
+	check(g.thrown_total == th_feed, "released feed does not throw on later updates")
+
+	reset_run()
+	g._press(Vector2(80.0, 30.0))
+	check(not g.feed_ok, "pressing the HUD does not start feeding")
+	g._release(Vector2(80.0, 30.0))
+
+	reset_run()
+	g._press(p_feed)
+	var p_feed2 = p_feed + Vector2(80.0, 20.0)
+	g._drag(p_feed2)
+	check(g.feed_ok and g.feed_pos == p_feed2 and g.hold == null, "dragging while feeding moves the throw origin")
+	g._release(p_feed2)
+
+	reset_run()
+	for k in range(3):
+		g.slot_cd[int(g.visible_items()[k])] = 5.0
+	g._press(p_feed)
+	g.update_feed(0.5)
+	check(g.thrown_total == 0 and g.toast_t == 0.0 and g.toast_text == "", "feeding silently waits while every slot is cooling")
+	g.slot_cd[int(g.visible_items()[0])] = 0.0
+	g.update_feed(0.02)
+	check(g.thrown_total == 1, "feeding resumes as soon as a slot recharges")
+	g._release(p_feed)
+
+	reset_run()
+	g.tut_visible = true
+	g._press(p_feed)
+	check(not g.feed_ok, "tutorial blocks hold-to-feed")
+	g.update_feed(1.0)
+	check(g.thrown_total == 0, "no auto throws while tutorial is visible")
+	g.tut_visible = false
+	g._release(p_feed)
+
+	reset_run()
+	g.feed_ok = true
+	g.pointer_down = true
+	g.feed_t = 0.3
+	g.hold = {"id": 0, "pos": p_feed, "slot": 0, "t": 0.0, "moved": false, "from": center(g.R["slots"][0])}
+	g.update_feed(0.2)
+	check(g.thrown_total == 0 and near(g.feed_t, 0.0, 0.0001), "carrying fuel cancels the feed timer")
+	g.hold = null
+	g.feed_ok = false
+	g.pointer_down = false
+
+	# звёздный гость
+	reset_run()
+	g._resized()
+	yield(self, "idle_frame")
+	g.max_phase_run = 0
+	g.star_guest = null
+	g.star_cd = 0.05
+	g.tick_star(0.1)
+	check(g.star_guest == null, "star guest does not visit before stage 1")
+	g.max_phase_run = 1
+	g.star_cd = 0.05
+	g.tick_star(0.1)
+	check(g.star_guest != null and near(g.star_cd, 0.0, 0.001), "star guest appears once its timer runs out")
+	var spg = g.star_pos()
+	var gy_s = float(g.R["ground_y"])
+	check(near(spg.y, gy_s - 30.0, 0.01) and spg.x >= g.DW * 0.12 - 0.01 and spg.x <= g.DW * 0.88 + 0.01 and abs(spg.x - g.fire_pos().x) > 180.0, "star guest lands on the ground away from the fire")
+	check(g.cursor_state_for(spg) == "grab", "grab cursor appears over the star guest")
+	check(g.cursor_state_for(spg + Vector2(120.0, 0.0)) != "grab", "grab cursor only covers the star guest tap zone")
+	var st_s0 = g.sparks
+	var stars0 = g.stars_caught
+	g._press(spg)
+	g._release(spg)
+	check(near(g.sparks - st_s0, (float(C["STAR_GUEST_REWARD"]) + 30.0 * float(g.phase)) * g.spark_mult(), 0.01) and g.sparks_earned_run > 0.0, "catching the star guest pays stage-scaled sparks")
+	check(g.stars_caught == stars0 + 1 and g.star_guest == null, "star catch is counted and removes the guest")
+	check(g.star_cd >= 40.0 and g.star_cd <= 75.0 and g.toast_t > 0.0, "star catch schedules the next visit and shows a toast")
+	g.phase = 2
+	g.star_guest = {"x": spg.x, "y": gy_s - 30.0, "life": 4.0, "rot": 0.0, "fresh": 0.0}
+	var st_s2 = g.sparks
+	g._press(g.star_pos())
+	g._release(g.star_pos())
+	check(near(g.sparks - st_s2, 100.0 * g.spark_mult(), 0.01), "star reward grows with the current stage")
+	g.phase = 0
+	g.star_guest = {"x": g.fire_pos().x + 240.0, "y": gy_s - 30.0, "life": 0.2, "rot": 0.0, "fresh": 0.0}
+	var st_se = g.sparks
+	g.star_cd = 0.0
+	g.tick_star(0.3)
+	check(g.star_guest == null and near(g.sparks, st_se, 0.01) and g.star_cd >= 26.0 and g.star_cd <= 40.0, "an uncaught star guest expires without a reward")
+	g.max_phase_run = 0
+	g.star_guest = null
+	g.star_cd = 0.05
+	g.tick_star(0.1)
+	check(g.star_guest == null, "star guest stops visiting again after rebirth reset")
+
 	# дождь
+	reset_run()
 	g.max_phase_run = 3
 	g.phase = 3
 	g.rain_state = 0
@@ -620,9 +855,22 @@ func run():
 	g.combo_armed = true
 	g.combo_flash = 0.5
 	g.resting.append({"item": 0, "pos": g.fire_pos() + Vector2(0.0, 50.0), "life": 0.0, "fresh": 0.0})
+	g.boons["dry"] = 3
+	g.boons["spark"] = 1
+	g.boons["dew"] = 2
+	g.camp_pending = 1
+	g.camp_cards = ["dry"]
+	g.stars_caught = 5
+	g.star_guest = {"x": 200.0, "y": 500.0, "life": 3.0, "rot": 0.0, "fresh": 0.5}
+	g.star_cd = 1.0
+	g.feed_ok = true
+	g.feed_t = 0.2
 	g.max_heat_run = 800.0
 	g.embers = 0
 	check(g.do_rebirth() and g.combo == 0 and not g.combo_armed and near(g.combo_flash, 0.0, 0.0001) and g.resting.size() == 0, "rebirth clears combo and resting items")
+	check(g.boons.size() == 8 and g.boon_lvl("dry") == 0 and g.boon_lvl("spark") == 0 and g.boon_lvl("dew") == 0, "rebirth resets all camp boons")
+	check(g.camp_pending == 0 and g.camp_cards.size() == 0 and g.star_guest == null and near(g.star_cd, 28.0, 0.01), "rebirth clears camp and star guest state")
+	check(g.stars_caught == 5 and not g.feed_ok and near(g.feed_t, 0.0, 0.0001), "rebirth keeps star catch counter and stops feeding")
 
 	# сохранение и загрузка
 	g.sparks = 12345.5
@@ -649,6 +897,12 @@ func run():
 	var set_rel = {"soul": 2, "gold": 1, "hearth": 1, "ash": 1, "legacy": 2}
 	for r in RELIC_IDS_T:
 		g.relics[r] = int(set_rel[r])
+	var set_boons = {"dry": 3, "birch": 2, "resin": 1, "sleight": 1, "wind": 2, "eye": 1, "spark": 1, "dew": 2}
+	for bc in g.CAMP_CARDS:
+		g.boons[String(bc["id"])] = int(set_boons[String(bc["id"])])
+	g.camp_pending = 0
+	g.camp_cards = []
+	g.stars_caught = 4
 	g.save_game()
 	g.sparks = 0.0
 	g.heat = 1.0
@@ -672,6 +926,10 @@ func run():
 		g.ups[k] = 0
 	for r in RELIC_IDS_T:
 		g.relics[r] = 0
+	for bc in g.CAMP_CARDS:
+		g.boons[String(bc["id"])] = 0
+	g.stars_caught = 0
+	g.camp_pending = 0
 	g.load_game()
 	check(near(g.sparks, 12345.5, 0.01) and near(g.heat, 950.0, 0.01) and near(g.max_heat_run, 1500.0, 0.01) and near(g.max_heat_ever, 5000.0, 0.01), "save/load restores sparks and heat records")
 	check(g.phase == 3 and g.max_phase_run == 3 and g.embers == 7 and g.embers_total == 30 and g.reborn_count == 2, "save/load restores stage, embers and rebirths")
@@ -687,6 +945,11 @@ func run():
 		if g.relic_lvl(r) != int(set_rel[r]):
 			rel_ok = false
 	check(rel_ok, "save/load restores relic levels")
+	var boons_ok = true
+	for bc in g.CAMP_CARDS:
+		if g.boon_lvl(String(bc["id"])) != int(set_boons[String(bc["id"])]):
+			boons_ok = false
+	check(boons_ok and g.stars_caught == 4 and g.camp_pending == 0 and g.mode == 0 and g.star_guest == null, "save/load restores boons, stars and camp state")
 
 	# загрузка с мусорными значениями
 	var tcfg = ConfigFile.new()
@@ -697,10 +960,15 @@ func run():
 	tcfg.set_value("game", "embers", -3)
 	tcfg.set_value("game", "tut", true)
 	tcfg.set_value("game", "tut_v", 0)
+	tcfg.set_value("game", "camp_pending", 1)
+	tcfg.set_value("game", "stars", -4)
 	for k in UP_KINDS_T:
 		tcfg.set_value("ups", k, 99)
 	for r in RELIC_IDS_T:
 		tcfg.set_value("relics", r, 99)
+	tcfg.set_value("boons", "dry", 99)
+	tcfg.set_value("boons", "spark", 99)
+	tcfg.set_value("boons", "dew", -5)
 	tcfg.save("user://ogonyok.cfg")
 	g.load_game()
 	check(g.sparks >= 0.0 and g.embers >= 0 and g.max_phase_run == 5, "load clamps negative values and stage bounds")
@@ -716,6 +984,32 @@ func run():
 			rel_clamped = false
 	check(rel_clamped, "load clamps relic levels to max")
 	check(not g.tut_done, "old tutorial version reopens the tutorial")
+	check(int(g.boon_lvl("dry")) == 99 and int(g.boon_lvl("spark")) == 1 and int(g.boon_lvl("dew")) == 0 and int(g.boon_lvl("birch")) == 0, "load clamps boon levels and defaults missing ones to zero")
+	check(g.camp_pending == 1 and g.stars_caught == 0 and g.mode == 0 and g.camp_cards.size() == 0, "pending camp waits while the tutorial is not done")
+
+	# отложенный дар привала после перезапуска
+	var ccfg = ConfigFile.new()
+	ccfg.set_value("game", "heat", 200.0)
+	ccfg.set_value("game", "max_phase_run", 2)
+	ccfg.set_value("game", "phase", 2)
+	ccfg.set_value("game", "tut", true)
+	ccfg.set_value("game", "tut_v", int(C["SAVE_TUT_VERSION"]))
+	ccfg.set_value("game", "camp_pending", 1)
+	ccfg.set_value("game", "stars", 2)
+	for bc in g.CAMP_CARDS:
+		ccfg.set_value("boons", String(bc["id"]), 0)
+	ccfg.save("user://ogonyok.cfg")
+	g.load_game()
+	check(g.tut_done and g.mode == 3 and g.camp_pending == 1 and g.camp_cards.size() == 3, "loading a pending camp reopens the boon choice")
+	check(g.R.has("camp_cards") and g.R["camp_cards"].size() == 3, "camp layout is ready right after loading a pending camp")
+	var pend_id = String(g.camp_cards[0])
+	var pend_p = center(g.R["camp_cards"][0])
+	g._press(pend_p)
+	g._release(pend_p)
+	check(g.boon_lvl(pend_id) == 1 and g.mode == 0 and g.camp_pending == 0 and g.banner_text == "ПОЖАР", "pending camp card resumes the fire with the stage banner")
+	check(g.flying.size() == 0 and g.thrown_total == 0 and g.hold == null, "closing the pending camp card does not fire a stray throw")
+	g._resized()
+	yield(self, "idle_frame")
 
 	# ввод: слоты, драг, смах, авто-бросок
 	reset_run()
@@ -828,7 +1122,20 @@ func run():
 	g.mode = 2
 	g.update()
 	yield(self, "idle_frame")
+	g.mode = 3
+	g.camp_pending = 1
+	g.camp_cards = g.roll_camp_cards()
+	for bc in g.camp_cards:
+		g.boons[String(bc)] = 1
+	g.hover = center(g.R["camp_cards"][0])
+	g.update()
+	yield(self, "idle_frame")
 	g.mode = 0
+	g.camp_pending = 0
+	g.camp_cards = []
+	g.hover = Vector2(-9999, -9999)
+	for bc2 in g.CAMP_CARDS:
+		g.boons[String(bc2["id"])] = 0
 	g.touch_show(Vector2(g.DW * 0.5, g.DH * 0.5))
 	g.update()
 	yield(self, "idle_frame")
@@ -885,6 +1192,15 @@ func run():
 	g.combo = 0
 	g.combo_armed = false
 	g.combo_flash = 0.0
+	g.star_guest = {"x": g.fire_pos().x + 260.0, "y": float(g.R["ground_y"]) - 30.0, "life": 3.2, "rot": 0.4, "fresh": 0.5}
+	g.update()
+	yield(self, "idle_frame")
+	g.star_guest = null
+	g.star_cd = 999.0
+	g.flying = []
+	g.mode = 0
+	g.update()
+	yield(self, "idle_frame")
 
 	if df.file_exists("user://ogonyok.cfg"):
 		df.remove("user://ogonyok.cfg")

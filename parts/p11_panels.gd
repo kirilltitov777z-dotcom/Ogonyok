@@ -285,6 +285,97 @@ func draw_relic_card(idx, card, btn):
 		draw_cost_btn(btn, str(cost) + " " + plural_embers(cost), can, 1)
 
 
+# ================= ПРИВАЛ =================
+
+func draw_camp_panel():
+	draw_rect(Rect2(0, 0, DW, DH), Color(0.02, 0.015, 0.05, 0.70))
+	var p = R["camp_panel"]
+	var px = p.position.x
+	var py = p.position.y
+	var pw = p.size.x
+	var ph = p.size.y
+	rr(px, py + 8.0, pw, ph, 28.0, Color(0.0, 0.0, 0.0, 0.42))
+	rrb(px, py, pw, ph, 28.0, Color(0.105, 0.078, 0.155), Color(0.98, 0.74, 0.34), 4.5)
+	rr(px + 10.0, py + 9.0, pw - 20.0, 54.0, 22.0, Color(1.0, 0.72, 0.32, 0.07))
+	var title = "ДАР ПРИВАЛА"
+	var sub = "Выбери один дар — он останется до конца забега"
+	if portrait_mode:
+		txtc(px + pw * 0.5, py + 34.0, title, 27, GOLD, true)
+		var sfs = fit_sz(sub, pw - 56.0, 15, 12, false)
+		txtc(px + pw * 0.5, py + 68.0, sub, sfs, Color(0.86, 0.79, 0.72), false)
+	else:
+		txtl(px + 28.0, py + 36.0, title, 27, GOLD, true)
+		txtr(px + pw - 28.0, py + 36.0, sub, 14, Color(0.86, 0.79, 0.72), false)
+		txtc(px + pw * 0.5, py + 88.0, "Привал у костра: выбери, что укрепит пламя до конца забега.", 14, Color(0.72, 0.64, 0.60), false)
+	for i in range(R["camp_cards"].size()):
+		if i < camp_cards.size():
+			draw_camp_card(String(camp_cards[i]), R["camp_cards"][i])
+
+
+func draw_camp_take_btn(rect, label, hot):
+	var x = rect.position.x
+	var y = rect.position.y
+	var w = rect.size.x
+	var h = rect.size.y
+	var fill = Color(1.0, 0.80, 0.36) if hot else Color(1.0, 0.74, 0.28)
+	if hot:
+		rr(x - 4.0, y - 4.0, w + 8.0, h + 8.0, h * 0.36 + 4.0, Color(1.0, 0.86, 0.45, 0.22))
+	rr(x, y + 3.0, w, h, h * 0.32, Color(0.0, 0.0, 0.0, 0.22))
+	rrb(x, y, w, h, h * 0.32, fill, INK, 3.0)
+	rr(x + 5.0, y + 4.0, w - 10.0, h * 0.32, h * 0.18, Color(1.0, 0.97, 0.82, 0.32))
+	var fs = fit_sz(label, w - 24.0, 19, 12, true)
+	txtc(x + w * 0.5, y + h * 0.5 - 1.0, label, fs, INK, true)
+
+
+func draw_camp_card(id, card):
+	var x = card.position.x
+	var y = card.position.y
+	var w = card.size.x
+	var h = card.size.y
+	var tall = h > w
+	var hov = card.has_point(hover)
+	var info = null
+	for c in CAMP_CARDS:
+		if String(c["id"]) == id:
+			info = c
+	if info == null:
+		return
+	var lvl = boon_lvl(id)
+	var nm = String(info["name"])
+	var desc = String(info["desc"])
+	var ic = int(info["icon"])
+	var lvl_col = Color(0.62, 0.36, 0.16)
+	var desc_col = Color(0.30, 0.24, 0.21)
+	if hov:
+		rr(x - 6.0, y - 6.0, w + 12.0, h + 12.0, 23.0, Color(1.0, 0.82, 0.40, 0.20))
+	rr(x, y + 4.0, w, h, 18.0, Color(0.0, 0.0, 0.0, 0.25))
+	rrb(x, y, w, h, 18.0, Color(1.0, 0.978, 0.91), GOLD if hov else INK, 4.0 if hov else 3.5)
+	var btn_label = "ВЗЯТЬ"
+	if lvl > 0:
+		btn_label = "ВЗЯТЬ ЕЩЁ" if tall else "ЕЩЁ"
+	if tall:
+		draw_card_icon(ic, Vector2(x + w * 0.5, y + 86.0), 42.0)
+		var nfs = fit_sz(nm, w - 30.0, 24, 12, true)
+		txtc(x + w * 0.5, y + 154.0, nm, nfs, INK, true)
+		draw_wrapped(x + 24.0, y + 172.0, w - 48.0, desc, 14, desc_col, false, 21.0, 1)
+		if lvl > 0:
+			txtc(x + w * 0.5, y + 276.0, "Уже взят: ур. " + str(lvl), 13, lvl_col, true)
+		var br = Rect2(x + 26.0, y + h - 68.0, w - 52.0, 48.0)
+		draw_camp_take_btn(br, btn_label, hov)
+	else:
+		var cy = y + h * 0.5
+		draw_card_icon(ic, Vector2(x + 76.0, cy), 40.0)
+		var tx = x + 140.0
+		var btn = Rect2(x + w - 172.0, cy - 24.0, 148.0, 48.0)
+		var text_w = btn.position.x - 12.0 - tx
+		var nfs2 = fit_sz(nm, text_w, 19, 12, true)
+		txtl(tx, y + 48.0, nm, nfs2, INK, true)
+		draw_wrapped(tx, y + 64.0, text_w, desc, 14, desc_col, false, 19.0)
+		if lvl > 0:
+			txtl(tx, y + 128.0, "Уже взят: ур. " + str(lvl), 12, lvl_col, false)
+		draw_camp_take_btn(btn, btn_label, hov)
+
+
 # ================= ОБУЧЕНИЕ =================
 
 func draw_tutorial():
@@ -318,18 +409,18 @@ func draw_tutorial():
 	if tut_page == 0:
 		txtl(bx, top + 6.0, "Как раздуть костёр", 20, INK, true)
 		draw_bullets(bx, top + 28.0, bw, [
-			"Тапни по слоту внизу — топливо само полетит в костёр. Тапни по небу — тоже работает.",
-			"Перетащи предмет из слота и отпусти над огнём — сгорит сразу. Резкий смах отправляет его в полёт.",
-			"Чем жарче пламя, тем больше искр и новых видов топлива. Искры трать на улучшения сверху.",
-			"Дождь отнимает жар — пережди его, бросая топливо чаще. Культисты из улучшений делают это сами."
+			"Тапни по слоту внизу — топливо полетит в костёр. Тапни по небу — то же самое.",
+			"Зажми палец на небе — топливо начнёт лететь само, пока палец держишь.",
+			"Перетащи предмет из слота и отпусти над огнём — сгорит сразу. Резкий смах шлёт его в полёт, точки покажут, куда он упадёт.",
+			"Три попадания подряд собирают серию: следующий бросок даёт +20% искр. Промах сбрасывает серию."
 		], FONT_MED, line_col, 24.0, 7.0, EMBER)
 	else:
-		txtl(bx, top + 6.0, "Солнце и возрождение", 20, INK, true)
+		txtl(bx, top + 6.0, "Привал, звёзды и Солнце", 20, INK, true)
 		draw_bullets(bx, top + 28.0, bw, [
+			"На каждом новом этапе выбирай дар привала: 8 даров усиливают жар, искры, комбо и меткость до конца забега.",
+			"Звёздный гость появляется у костра на несколько секунд — успей коснуться, пока горит его дуга.",
 			"Солнце — финальный босс: раздуй огонь до 12 000 и держи 16 000, пока оно не отступит.",
-			"На этапе «Инферно» (жар 800) открывается Возрождение: получи угли и купи на них вечные реликвии.",
-			"Угли, реликвии и рекорды остаются навсегда. После победы над Солнцем возрождение даёт +8 углей.",
-			"Совет: перед возрождением раздуй жар как можно выше — награда растёт вместе с рекордом."
+			"На этапе «Инферно» (жар 800) открывается Возрождение: угли и реликвии остаются навсегда."
 		], FONT_MED, line_col, 24.0, 7.0, EMBER)
 	var tb = R["tut_btn"]
 	if tut_page == 0:

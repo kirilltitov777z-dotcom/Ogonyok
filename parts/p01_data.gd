@@ -8,7 +8,7 @@ extends Node2D
 const DESIGN_L = Vector2(1280, 720)
 const DESIGN_P = Vector2(720, 1280)
 const VERSION_TEXT = "v1.0"
-const SAVE_TUT_VERSION = 1
+const SAVE_TUT_VERSION = 2
 const SAVE_FILE = "user://ogonyok.cfg"
 
 # Шрифт Alegreya Sans: три размера на весь интерфейс — мелкий, средний, крупный.
@@ -21,15 +21,24 @@ const FONT_TITLE = "res://fonts/AlegreyaSans-Bold.ttf"
 const PHASE_SHORT = ["Костерок", "Костёр", "Пожар", "Инферно", "Шторм", "Солнце"]
 
 const BASE_HEAT = 12.0
-const BASE_BURN = 0.045
+const BASE_BURN = 0.032
 const SUN_GOAL = 16000.0
 const SUN_FALL = 7000.0
 const MAX_SLOTS = 6
 const GRAV = 1500.0
 const RAIN_TIME = 16.0
-const CULT_BASE = 5.0
+const CULT_BASE = 3.4
 const EMBER_SUN_BONUS = 8
 const HEAT_CAP = 999999.0
+
+# удержание пальца на небе — авто-броски
+const FEED_DELAY = 0.35
+const FEED_INTERVAL = 0.26
+
+# звёздный гость
+const STAR_GUEST_LIFE = 7.0
+const STAR_GUEST_TAP = 46.0
+const STAR_GUEST_REWARD = 40.0
 
 const PHASE_NAMES = ["Костерок", "Костёр", "Пожар", "Инферно", "Огненный шторм", "Солнце"]
 const PHASE_LEVELS = [0.0, 40.0, 180.0, 800.0, 3200.0, 12000.0]
@@ -63,16 +72,33 @@ const BLUE = Color(0.45, 0.68, 0.95)
 const VIOLET = Color(0.66, 0.50, 0.95)
 
 # Топливо: unlock — минимальный этап забега, на котором открывается предмет.
+# 12 видов: последние 6 открытых показываются в слотах.
 var ITEMS = [
-	{"id": "brush", "name": "Хворост", "heat": 5.0, "sparks": 1.0, "cd": 0.8, "unlock": 0, "shape": 0, "col": Color(0.78, 0.55, 0.30)},
-	{"id": "paper", "name": "Бумага", "heat": 3.0, "sparks": 1.0, "cd": 0.55, "unlock": 0, "shape": 1, "col": Color(0.95, 0.92, 0.82)},
-	{"id": "log", "name": "Полено", "heat": 14.0, "sparks": 3.0, "cd": 1.5, "unlock": 0, "shape": 2, "col": Color(0.55, 0.34, 0.20)},
-	{"id": "coal", "name": "Уголь", "heat": 32.0, "sparks": 8.0, "cd": 2.2, "unlock": 1, "shape": 3, "col": Color(0.20, 0.19, 0.22)},
-	{"id": "oil", "name": "Масло", "heat": 68.0, "sparks": 16.0, "cd": 3.0, "unlock": 2, "shape": 4, "col": Color(0.85, 0.58, 0.18)},
-	{"id": "firework", "name": "Фейерверк", "heat": 45.0, "sparks": 60.0, "cd": 4.0, "unlock": 2, "shape": 5, "col": Color(0.92, 0.34, 0.38)},
-	{"id": "keg", "name": "Порох", "heat": 150.0, "sparks": 34.0, "cd": 5.0, "unlock": 3, "shape": 6, "col": Color(0.65, 0.42, 0.22)},
-	{"id": "tree", "name": "Сухостой", "heat": 320.0, "sparks": 60.0, "cd": 6.5, "unlock": 3, "shape": 7, "col": Color(0.22, 0.40, 0.28)},
-	{"id": "comet", "name": "Комета", "heat": 950.0, "sparks": 190.0, "cd": 10.0, "unlock": 4, "shape": 8, "col": Color(0.65, 0.85, 1.0)}
+	{"id": "brush", "name": "Хворост", "heat": 8.0, "sparks": 2.0, "cd": 0.65, "unlock": 0, "shape": 0, "col": Color(0.78, 0.55, 0.30)},
+	{"id": "paper", "name": "Бумага", "heat": 5.0, "sparks": 1.0, "cd": 0.45, "unlock": 0, "shape": 1, "col": Color(0.95, 0.92, 0.82)},
+	{"id": "log", "name": "Полено", "heat": 20.0, "sparks": 4.0, "cd": 1.25, "unlock": 0, "shape": 2, "col": Color(0.55, 0.34, 0.20)},
+	{"id": "coal", "name": "Уголь", "heat": 45.0, "sparks": 10.0, "cd": 1.8, "unlock": 1, "shape": 3, "col": Color(0.20, 0.19, 0.22)},
+	{"id": "oil", "name": "Масло", "heat": 95.0, "sparks": 22.0, "cd": 2.4, "unlock": 2, "shape": 4, "col": Color(0.85, 0.58, 0.18)},
+	{"id": "firework", "name": "Фейерверк", "heat": 70.0, "sparks": 85.0, "cd": 3.4, "unlock": 2, "shape": 5, "col": Color(0.92, 0.34, 0.38)},
+	{"id": "keg", "name": "Порох", "heat": 210.0, "sparks": 48.0, "cd": 4.2, "unlock": 3, "shape": 6, "col": Color(0.65, 0.42, 0.22)},
+	{"id": "tree", "name": "Сухостой", "heat": 420.0, "sparks": 95.0, "cd": 5.2, "unlock": 3, "shape": 7, "col": Color(0.22, 0.40, 0.28)},
+	{"id": "peat", "name": "Торф", "heat": 780.0, "sparks": 170.0, "cd": 6.4, "unlock": 4, "shape": 9, "col": Color(0.38, 0.28, 0.19)},
+	{"id": "comet", "name": "Комета", "heat": 1400.0, "sparks": 300.0, "cd": 8.5, "unlock": 4, "shape": 8, "col": Color(0.65, 0.85, 1.0)},
+	{"id": "torch", "name": "Смоляной факел", "heat": 2600.0, "sparks": 520.0, "cd": 10.5, "unlock": 5, "shape": 10, "col": Color(0.95, 0.58, 0.22)},
+	{"id": "amber", "name": "Янтарь", "heat": 5200.0, "sparks": 1050.0, "cd": 13.0, "unlock": 5, "shape": 11, "col": Color(1.0, 0.68, 0.20)}
+]
+
+# Дары привала: выбираются по одному на каждом новом этапе, действуют до конца забега.
+# max: 1 — берётся один раз, 99 — можно копить уровни.
+var CAMP_CARDS = [
+	{"id": "dry", "name": "Сухой ветер", "desc": "+25% жары от каждого броска", "icon": 0, "max": 99},
+	{"id": "birch", "name": "Берёзовые дрова", "desc": "+25% искр от каждого броска", "icon": 1, "max": 99},
+	{"id": "resin", "name": "Смоляная кора", "desc": "Огонь прогорает на 12% медленнее", "icon": 2, "max": 99},
+	{"id": "sleight", "name": "Ловкие руки", "desc": "Слоты перезаряжаются на 12% быстрее", "icon": 3, "max": 99},
+	{"id": "wind", "name": "Попутный ветер", "desc": "Магнит у костра шире на 40%", "icon": 4, "max": 99},
+	{"id": "eye", "name": "Верный глаз", "desc": "Автонаведение шире на 10°", "icon": 5, "max": 99},
+	{"id": "spark", "name": "Искра в крови", "desc": "Комбо собирается из 2 попаданий", "icon": 6, "max": 1},
+	{"id": "dew", "name": "Медвяная роса", "desc": "+30% к пассивному доходу искр", "icon": 7, "max": 99}
 ]
 
 var UP_KINDS = ["heat", "sparks", "burn", "hands", "cult", "income"]
@@ -81,14 +107,14 @@ var UP_DESCS = [
 	"+15% жары от каждого броска",
 	"+15% искр за каждый бросок",
 	"−8% скорости прогорания",
-	"+7% скорость слотов и меткость",
+	"+7% скорость перезарядки слотов",
 	"Культисты сами бросают топливо в костёр",
 	"+0.025 искры/сек за единицу жара"
 ]
 var UP_BASE = [12.0, 16.0, 20.0, 28.0, 100.0, 70.0]
 var UP_GROW = [1.55, 1.55, 1.60, 1.70, 1.70, 1.55]
 var UP_MAX = [12, 12, 10, 8, 8, 10]
-var UP_REQ = [0, 0, 0, 0, 2, 1]
+var UP_REQ = [0, 0, 0, 0, 1, 1]
 
 var RELICS = [
 	{"id": "soul", "name": "Пламя души", "desc": "+30% жары от каждого броска", "max": 10, "costs": [1, 2, 3, 5, 8, 12, 18, 25, 35, 50]},
@@ -219,3 +245,14 @@ var resting = []
 var combo = 0
 var combo_armed = false
 var combo_flash = 0.0
+
+# дары привала, подкормка удержанием, звёздный гость
+var boons = {}
+var camp_pending = 0
+var camp_cards = []
+var feed_ok = false
+var feed_t = 0.0
+var feed_pos = Vector2(0, 0)
+var star_guest = null
+var star_cd = 28.0
+var stars_caught = 0

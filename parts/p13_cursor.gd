@@ -100,6 +100,9 @@ func cursor_state_for(p):
 			if R["slots"][i].has_point(p) and i < vis.size() and float(slot_cd[int(vis[i])]) <= 0.0:
 				return "grab"
 		return "default"
+	# звёздный гость — касание приносит награду
+	if star_guest != null and p.distance_to(star_pos()) <= STAR_GUEST_TAP:
+		return "grab"
 	# предмет, упавший рядом с костром, можно подобрать
 	for r in resting:
 		if p.distance_to(r["pos"]) <= PICKUP_RADIUS:

@@ -8,7 +8,7 @@ extends Node2D
 const DESIGN_L = Vector2(1280, 720)
 const DESIGN_P = Vector2(720, 1280)
 const VERSION_TEXT = "v1.0"
-const SAVE_TUT_VERSION = 1
+const SAVE_TUT_VERSION = 2
 const SAVE_FILE = "user://ogonyok.cfg"
 
 # Шрифт Alegreya Sans: три размера на весь интерфейс — мелкий, средний, крупный.
@@ -21,15 +21,24 @@ const FONT_TITLE = "res://fonts/AlegreyaSans-Bold.ttf"
 const PHASE_SHORT = ["Костерок", "Костёр", "Пожар", "Инферно", "Шторм", "Солнце"]
 
 const BASE_HEAT = 12.0
-const BASE_BURN = 0.045
+const BASE_BURN = 0.032
 const SUN_GOAL = 16000.0
 const SUN_FALL = 7000.0
 const MAX_SLOTS = 6
 const GRAV = 1500.0
 const RAIN_TIME = 16.0
-const CULT_BASE = 5.0
+const CULT_BASE = 3.4
 const EMBER_SUN_BONUS = 8
 const HEAT_CAP = 999999.0
+
+# удержание пальца на небе — авто-броски
+const FEED_DELAY = 0.35
+const FEED_INTERVAL = 0.26
+
+# звёздный гость
+const STAR_GUEST_LIFE = 7.0
+const STAR_GUEST_TAP = 46.0
+const STAR_GUEST_REWARD = 40.0
 
 const PHASE_NAMES = ["Костерок", "Костёр", "Пожар", "Инферно", "Огненный шторм", "Солнце"]
 const PHASE_LEVELS = [0.0, 40.0, 180.0, 800.0, 3200.0, 12000.0]
@@ -63,16 +72,33 @@ const BLUE = Color(0.45, 0.68, 0.95)
 const VIOLET = Color(0.66, 0.50, 0.95)
 
 # Топливо: unlock — минимальный этап забега, на котором открывается предмет.
+# 12 видов: последние 6 открытых показываются в слотах.
 var ITEMS = [
-	{"id": "brush", "name": "Хворост", "heat": 5.0, "sparks": 1.0, "cd": 0.8, "unlock": 0, "shape": 0, "col": Color(0.78, 0.55, 0.30)},
-	{"id": "paper", "name": "Бумага", "heat": 3.0, "sparks": 1.0, "cd": 0.55, "unlock": 0, "shape": 1, "col": Color(0.95, 0.92, 0.82)},
-	{"id": "log", "name": "Полено", "heat": 14.0, "sparks": 3.0, "cd": 1.5, "unlock": 0, "shape": 2, "col": Color(0.55, 0.34, 0.20)},
-	{"id": "coal", "name": "Уголь", "heat": 32.0, "sparks": 8.0, "cd": 2.2, "unlock": 1, "shape": 3, "col": Color(0.20, 0.19, 0.22)},
-	{"id": "oil", "name": "Масло", "heat": 68.0, "sparks": 16.0, "cd": 3.0, "unlock": 2, "shape": 4, "col": Color(0.85, 0.58, 0.18)},
-	{"id": "firework", "name": "Фейерверк", "heat": 45.0, "sparks": 60.0, "cd": 4.0, "unlock": 2, "shape": 5, "col": Color(0.92, 0.34, 0.38)},
-	{"id": "keg", "name": "Порох", "heat": 150.0, "sparks": 34.0, "cd": 5.0, "unlock": 3, "shape": 6, "col": Color(0.65, 0.42, 0.22)},
-	{"id": "tree", "name": "Сухостой", "heat": 320.0, "sparks": 60.0, "cd": 6.5, "unlock": 3, "shape": 7, "col": Color(0.22, 0.40, 0.28)},
-	{"id": "comet", "name": "Комета", "heat": 950.0, "sparks": 190.0, "cd": 10.0, "unlock": 4, "shape": 8, "col": Color(0.65, 0.85, 1.0)}
+	{"id": "brush", "name": "Хворост", "heat": 8.0, "sparks": 2.0, "cd": 0.65, "unlock": 0, "shape": 0, "col": Color(0.78, 0.55, 0.30)},
+	{"id": "paper", "name": "Бумага", "heat": 5.0, "sparks": 1.0, "cd": 0.45, "unlock": 0, "shape": 1, "col": Color(0.95, 0.92, 0.82)},
+	{"id": "log", "name": "Полено", "heat": 20.0, "sparks": 4.0, "cd": 1.25, "unlock": 0, "shape": 2, "col": Color(0.55, 0.34, 0.20)},
+	{"id": "coal", "name": "Уголь", "heat": 45.0, "sparks": 10.0, "cd": 1.8, "unlock": 1, "shape": 3, "col": Color(0.20, 0.19, 0.22)},
+	{"id": "oil", "name": "Масло", "heat": 95.0, "sparks": 22.0, "cd": 2.4, "unlock": 2, "shape": 4, "col": Color(0.85, 0.58, 0.18)},
+	{"id": "firework", "name": "Фейерверк", "heat": 70.0, "sparks": 85.0, "cd": 3.4, "unlock": 2, "shape": 5, "col": Color(0.92, 0.34, 0.38)},
+	{"id": "keg", "name": "Порох", "heat": 210.0, "sparks": 48.0, "cd": 4.2, "unlock": 3, "shape": 6, "col": Color(0.65, 0.42, 0.22)},
+	{"id": "tree", "name": "Сухостой", "heat": 420.0, "sparks": 95.0, "cd": 5.2, "unlock": 3, "shape": 7, "col": Color(0.22, 0.40, 0.28)},
+	{"id": "peat", "name": "Торф", "heat": 780.0, "sparks": 170.0, "cd": 6.4, "unlock": 4, "shape": 9, "col": Color(0.38, 0.28, 0.19)},
+	{"id": "comet", "name": "Комета", "heat": 1400.0, "sparks": 300.0, "cd": 8.5, "unlock": 4, "shape": 8, "col": Color(0.65, 0.85, 1.0)},
+	{"id": "torch", "name": "Смоляной факел", "heat": 2600.0, "sparks": 520.0, "cd": 10.5, "unlock": 5, "shape": 10, "col": Color(0.95, 0.58, 0.22)},
+	{"id": "amber", "name": "Янтарь", "heat": 5200.0, "sparks": 1050.0, "cd": 13.0, "unlock": 5, "shape": 11, "col": Color(1.0, 0.68, 0.20)}
+]
+
+# Дары привала: выбираются по одному на каждом новом этапе, действуют до конца забега.
+# max: 1 — берётся один раз, 99 — можно копить уровни.
+var CAMP_CARDS = [
+	{"id": "dry", "name": "Сухой ветер", "desc": "+25% жары от каждого броска", "icon": 0, "max": 99},
+	{"id": "birch", "name": "Берёзовые дрова", "desc": "+25% искр от каждого броска", "icon": 1, "max": 99},
+	{"id": "resin", "name": "Смоляная кора", "desc": "Огонь прогорает на 12% медленнее", "icon": 2, "max": 99},
+	{"id": "sleight", "name": "Ловкие руки", "desc": "Слоты перезаряжаются на 12% быстрее", "icon": 3, "max": 99},
+	{"id": "wind", "name": "Попутный ветер", "desc": "Магнит у костра шире на 40%", "icon": 4, "max": 99},
+	{"id": "eye", "name": "Верный глаз", "desc": "Автонаведение шире на 10°", "icon": 5, "max": 99},
+	{"id": "spark", "name": "Искра в крови", "desc": "Комбо собирается из 2 попаданий", "icon": 6, "max": 1},
+	{"id": "dew", "name": "Медвяная роса", "desc": "+30% к пассивному доходу искр", "icon": 7, "max": 99}
 ]
 
 var UP_KINDS = ["heat", "sparks", "burn", "hands", "cult", "income"]
@@ -81,14 +107,14 @@ var UP_DESCS = [
 	"+15% жары от каждого броска",
 	"+15% искр за каждый бросок",
 	"−8% скорости прогорания",
-	"+7% скорость слотов и меткость",
+	"+7% скорость перезарядки слотов",
 	"Культисты сами бросают топливо в костёр",
 	"+0.025 искры/сек за единицу жара"
 ]
 var UP_BASE = [12.0, 16.0, 20.0, 28.0, 100.0, 70.0]
 var UP_GROW = [1.55, 1.55, 1.60, 1.70, 1.70, 1.55]
 var UP_MAX = [12, 12, 10, 8, 8, 10]
-var UP_REQ = [0, 0, 0, 0, 2, 1]
+var UP_REQ = [0, 0, 0, 0, 1, 1]
 
 var RELICS = [
 	{"id": "soul", "name": "Пламя души", "desc": "+30% жары от каждого броска", "max": 10, "costs": [1, 2, 3, 5, 8, 12, 18, 25, 35, 50]},
@@ -219,6 +245,17 @@ var resting = []
 var combo = 0
 var combo_armed = false
 var combo_flash = 0.0
+
+# дары привала, подкормка удержанием, звёздный гость
+var boons = {}
+var camp_pending = 0
+var camp_cards = []
+var feed_ok = false
+var feed_t = 0.0
+var feed_pos = Vector2(0, 0)
+var star_guest = null
+var star_cd = 28.0
+var stars_caught = 0
 # ---------------- шрифты, текст, примитивы ----------------
 
 func fsnap(sz):
@@ -483,24 +520,28 @@ func phase_for_heat(h):
 	return p
 
 
+func boon_lvl(id):
+	return int(boons.get(id, 0))
+
+
 func heat_mult():
-	return (1.0 + 0.15 * float(ups["heat"])) * (1.0 + 0.30 * float(relic_lvl("soul")))
+	return (1.0 + 0.15 * float(ups["heat"])) * (1.0 + 0.30 * float(relic_lvl("soul"))) * (1.0 + 0.25 * float(boon_lvl("dry")))
 
 
 func spark_mult():
-	return (1.0 + 0.15 * float(ups["sparks"])) * (1.0 + 0.25 * float(relic_lvl("gold")))
+	return (1.0 + 0.15 * float(ups["sparks"])) * (1.0 + 0.25 * float(relic_lvl("gold"))) * (1.0 + 0.25 * float(boon_lvl("birch")))
 
 
 func burn_mult():
-	return max(0.12, (1.0 - 0.08 * float(ups["burn"])) * (1.0 - 0.08 * float(relic_lvl("hearth"))))
+	return max(0.12, (1.0 - 0.08 * float(ups["burn"])) * (1.0 - 0.08 * float(relic_lvl("hearth"))) * pow(0.88, float(boon_lvl("resin"))))
 
 
 func slot_cd_mult():
-	return max(0.25, (1.0 - 0.07 * float(ups["hands"])) * (1.0 - 0.10 * float(relic_lvl("hearth"))))
+	return max(0.25, (1.0 - 0.07 * float(ups["hands"])) * (1.0 - 0.10 * float(relic_lvl("hearth"))) * pow(0.88, float(boon_lvl("sleight"))))
 
 
 func income_per_sec():
-	return 0.025 * float(ups["income"]) * heat * spark_mult()
+	return 0.025 * float(ups["income"]) * heat * spark_mult() * (1.0 + 0.30 * float(boon_lvl("dew")))
 
 
 func item_cooldown(id):
@@ -567,6 +608,60 @@ func buy_upgrade(idx):
 	else:
 		add_toast(UP_NAMES[idx] + ": ур. " + str(int(ups[kind])))
 	save_game()
+	return true
+
+
+func roll_camp_cards():
+	var pool = []
+	for c in CAMP_CARDS:
+		if boon_lvl(String(c["id"])) < int(c["max"]):
+			pool.append(String(c["id"]))
+	var out = []
+	while out.size() < 3 and pool.size() > 0:
+		var k = randi() % pool.size()
+		out.append(pool[k])
+		pool.remove(k)
+	return out
+
+
+func open_camp(ph):
+	# Привал: выбираем один из трёх даров; пока панель открыта, игра на паузе.
+	camp_cards = roll_camp_cards()
+	if camp_cards.size() == 0:
+		on_new_phase(ph)
+		return
+	camp_pending = 1
+	mode = 3
+	pending_rebirth = false
+	hold = null
+	pointer_down = false
+	feed_ok = false
+	feed_t = 0.0
+	phase_pulse = 1.0
+	compute_layout()
+	update()
+
+
+func pick_camp(slot):
+	if mode != 3 or slot < 0 or slot >= camp_cards.size():
+		return false
+	var id = String(camp_cards[slot])
+	var maxl = 1
+	var nm = id
+	for c in CAMP_CARDS:
+		if String(c["id"]) == id:
+			maxl = int(c["max"])
+			nm = String(c["name"])
+	boons[id] = clamp(boon_lvl(id) + 1, 0, maxl)
+	camp_pending = 0
+	camp_cards = []
+	mode = 0
+	play("buy")
+	add_toast("Дар привала: " + nm + " · ур. " + str(boon_lvl(id)))
+	compute_layout()
+	on_new_phase(phase)
+	save_game()
+	update()
 	return true
 
 
@@ -646,6 +741,15 @@ func do_rebirth():
 	combo = 0
 	combo_armed = false
 	combo_flash = 0.0
+	boons = {}
+	for c in CAMP_CARDS:
+		boons[String(c["id"])] = 0
+	camp_pending = 0
+	camp_cards = []
+	star_guest = null
+	star_cd = 28.0
+	feed_ok = false
+	feed_t = 0.0
 	hold = null
 	pointer_down = false
 	cult_t = 0.0
@@ -677,7 +781,7 @@ func update_phase():
 				sparks_earned_run += rew
 				sparks_earned_total += rew
 				add_floater("+" + fmt_num(rew) + " искр", fire_pos() + Vector2(0.0, -110.0), GOLD)
-			on_new_phase(phase)
+			open_camp(phase)
 	elif np < phase and not sun_active:
 		phase = np
 
@@ -692,9 +796,9 @@ func on_new_phase(p):
 	elif p == 3:
 		show_banner("ИНФЕРНО", "Новое топливо: Порох и Сухостой. Возрождение открыто!")
 	elif p == 4:
-		show_banner("ОГНЕННЫЙ ШТОРМ", "Новое топливо: Комета. Совсем немного до Солнца!")
+		show_banner("ОГНЕННЫЙ ШТОРМ", "Новое топливо: Торф и Комета. Совсем немного до Солнца!")
 	elif p == 5:
-		show_banner("СОЛНЦЕ", "Держи жар выше 16 000 — и оно отступит!")
+		show_banner("СОЛНЦЕ", "Новое топливо: Смоляной факел и Янтарь. Держи жар выше 16 000 — и Солнце отступит!")
 
 
 func tick_sun(delta):
@@ -764,7 +868,7 @@ func tick_rain(delta):
 
 func cultist_count():
 	var lvl = int(ups["cult"])
-	if lvl <= 0 or max_phase_run < 2:
+	if lvl <= 0 or max_phase_run < 1:
 		return 0
 	return min(4, 1 + int((lvl - 1) / 2))
 
@@ -834,16 +938,62 @@ func burn_radius():
 
 
 func magnet_radius():
-	return MAGNET_RADIUS
+	return MAGNET_RADIUS * (1.0 + 0.40 * float(boon_lvl("wind")))
 
 
 func aim_angle():
-	return AIM_ANGLE_DEG
+	return min(45.0, AIM_ANGLE_DEG + 10.0 * float(boon_lvl("eye")))
+
+
+func combo_need():
+	if boon_lvl("spark") > 0:
+		return 2
+	return COMBO_HITS
 
 
 func combo_miss():
 	combo = 0
 	combo_armed = false
+
+
+func star_pos():
+	if star_guest == null:
+		return Vector2(-9999.0, -9999.0)
+	return Vector2(float(star_guest["x"]), float(star_guest["y"]))
+
+
+func spawn_star_guest():
+	# Звёздный гость садится на землю подальше от костра.
+	var gy = float(R.get("ground_y", DH - 140.0))
+	var fx = fire_pos().x
+	var x = fx + 220.0
+	if x > DW - 24.0:
+		x = fx - 220.0
+	for i in range(12):
+		var cx = (0.12 + 0.76 * randf()) * DW
+		if abs(cx - fx) > 180.0:
+			x = cx
+			break
+	star_guest = {"x": x, "y": gy - 30.0, "life": STAR_GUEST_LIFE, "rot": 0.0, "fresh": 0.0}
+	star_cd = 0.0
+	play("relic", -8.0)
+	add_toast("Звёздный гость! Успей коснуться — подарит искры")
+
+
+func tick_star(delta):
+	if star_guest != null:
+		star_guest["life"] = float(star_guest["life"]) - delta
+		star_guest["rot"] = float(star_guest["rot"]) + delta * 1.4
+		star_guest["fresh"] = min(1.0, float(star_guest["fresh"]) + delta * 2.5)
+		if float(star_guest["life"]) <= 0.0:
+			star_guest = null
+			star_cd = 26.0 + randf() * 14.0
+		return
+	if max_phase_run < 1:
+		return
+	star_cd -= delta
+	if star_cd <= 0.0:
+		spawn_star_guest()
 
 
 func apply_burn(h, s, pos, combo_ok=true):
@@ -858,7 +1008,7 @@ func apply_burn(h, s, pos, combo_ok=true):
 			spawn_burst(pos, 6, [GOLD, CREAM], 140.0)
 		else:
 			combo += 1
-			if combo >= COMBO_HITS:
+			if combo >= combo_need():
 				combo_armed = true
 				combo_flash = 1.0
 				add_floater("КОМБО ×1,2!", pos + Vector2(0.0, -52.0), GOLD)
@@ -1009,6 +1159,21 @@ func init_state():
 	slot_cd = {}
 	for i in range(ITEMS.size()):
 		slot_cd[i] = 0.0
+	boons = {}
+	for c in CAMP_CARDS:
+		boons[String(c["id"])] = 0
+	camp_pending = 0
+	camp_cards = []
+	resting = []
+	combo = 0
+	combo_armed = false
+	combo_flash = 0.0
+	star_guest = null
+	star_cd = 28.0
+	stars_caught = 0
+	feed_ok = false
+	feed_t = 0.0
+	feed_pos = Vector2(0, 0)
 
 
 func make_stars():
@@ -1386,6 +1551,11 @@ func save_game():
 		cfg.set_value("ups", k, int(ups[k]))
 	for r in RELICS:
 		cfg.set_value("relics", String(r["id"]), relic_lvl(String(r["id"])))
+	for c in CAMP_CARDS:
+		var bid = String(c["id"])
+		cfg.set_value("boons", bid, boon_lvl(bid))
+	cfg.set_value("game", "camp_pending", camp_pending)
+	cfg.set_value("game", "stars", stars_caught)
 	cfg.save(SAVE_FILE)
 
 
@@ -1428,11 +1598,31 @@ func load_game():
 	for i in range(RELICS.size()):
 		var id = String(RELICS[i]["id"])
 		relics[id] = int(clamp(int(cfg.get_value("relics", id, 0)), 0, int(RELICS[i]["max"])))
+	for c in CAMP_CARDS:
+		var bid = String(c["id"])
+		boons[bid] = int(clamp(int(cfg.get_value("boons", bid, 0)), 0, int(c["max"])))
+	camp_pending = int(clamp(int(cfg.get_value("game", "camp_pending", 0)), 0, 1))
+	stars_caught = max(0, int(cfg.get_value("game", "stars", 0)))
+	star_guest = null
+	star_cd = 28.0
+	resting = []
+	camp_cards = []
+	mode = 0
+	feed_ok = false
+	feed_t = 0.0
 	for i in range(ITEMS.size()):
 		slot_cd[i] = 0.0
 	# солнечный финал: если Солнце уже побеждено, а жар просел — этап считаем по теплу
 	if sun_done and heat < float(PHASE_LEVELS[5]) and phase == 5:
 		phase = phase_for_heat(heat)
+	# невыбранный дар привала после перезапуска ждёт своей карточки
+	if camp_pending > 0 and tut_done:
+		camp_cards = roll_camp_cards()
+		if camp_cards.size() > 0:
+			mode = 3
+			compute_layout()
+		else:
+			camp_pending = 0
 # ---------------- раскладка ----------------
 
 func _resized():
@@ -1522,6 +1712,14 @@ func compute_layout():
 			R["reb_cards"].append(rc)
 			R["reb_btns"].append(Rect2(rc.end.x - 160.0, rc.position.y + rch * 0.5 - 24.0, 146.0, 48.0))
 
+		# привал: три карточки даров
+		var cp = Rect2(110.0, 64.0, 1060.0, 592.0)
+		R["camp_panel"] = cp
+		R["camp_cards"] = []
+		var ccw = (1060.0 - 72.0 - 48.0) / 3.0
+		for k in range(3):
+			R["camp_cards"].append(Rect2(146.0 + float(k) * (ccw + 24.0), 206.0, ccw, 416.0))
+
 		# обучение
 		var tp = Rect2(DW * 0.5 - 320.0, DH * 0.5 - 252.0, 640.0, 504.0)
 		R["tut_panel"] = tp
@@ -1588,6 +1786,13 @@ func compute_layout():
 			R["reb_cards"].append(rc2)
 			R["reb_btns"].append(Rect2(rc2.position.x + 14.0, rc2.end.y - 56.0, rc2.size.x - 28.0, 44.0))
 
+		# привал: три карточки даров
+		var cp2 = Rect2(24.0, 216.0, 672.0, 704.0)
+		R["camp_panel"] = cp2
+		R["camp_cards"] = []
+		for k in range(3):
+			R["camp_cards"].append(Rect2(52.0, 324.0 + float(k) * 194.0, 616.0, 180.0))
+
 		# обучение
 		var tp2 = Rect2(24.0, 280.0, 672.0, 560.0)
 		R["tut_panel"] = tp2
@@ -1636,10 +1841,20 @@ func _press(p):
 	press_pos = p
 	pointer_down = true
 	hover = p
+	feed_ok = false
+	feed_t = 0.0
 	if tut_visible:
 		press_pos = Vector2(-9999, -9999)
 		if growr(R["tut_btn"], 6.0).has_point(p):
 			_on_tut_next()
+		return
+	if mode == 3:
+		# привал: ждём выбора одной из трёх карточек дара
+		press_pos = Vector2(-9999, -9999)
+		for i in range(R["camp_cards"].size()):
+			if R["camp_cards"][i].has_point(p):
+				pick_camp(i)
+				return
 		return
 	if mode == 1:
 		press_pos = Vector2(-9999, -9999)
@@ -1709,6 +1924,25 @@ func _press(p):
 			else:
 				press_pos = Vector2(-9999, -9999)
 			return
+	# звёздный гость: одно касание — и награда в кармане
+	if star_guest != null and p.distance_to(star_pos()) <= STAR_GUEST_TAP:
+		var rew = (STAR_GUEST_REWARD + 30.0 * float(phase)) * spark_mult()
+		sparks += rew
+		sparks_earned_run += rew
+		sparks_earned_total += rew
+		stars_caught += 1
+		var sp = star_pos()
+		add_floater("+" + fmt_num(rew) + " " + plural_sparks(int(round(rew))), sp + Vector2(0.0, -34.0), GOLD)
+		spawn_burst(sp, 18, [GOLD, CREAM, BLUE], 220.0)
+		flash_t = max(flash_t, 0.16)
+		flash_col = Color(1.0, 0.86, 0.50)
+		add_toast("Звёздный гость: +" + fmt_num(rew) + " " + plural_sparks(int(round(rew))))
+		play("relic")
+		star_guest = null
+		star_cd = 40.0 + randf() * 35.0
+		press_pos = Vector2(-9999, -9999)
+		save_game()
+		return
 	# подхват предмета, который упал рядом с костром
 	var near_i = -1
 	var near_d = PICKUP_RADIUS
@@ -1726,12 +1960,19 @@ func _press(p):
 		last_pointer = p
 		last_ms = OS.get_ticks_msec()
 		play("pick")
+		return
+	# нажатие на небо (вне хедера и панели слотов) — начало подкормки удержанием
+	if p.y >= float(R["header"].end.y) - 2.0 and not growr(R["slots_bar"], 2.0).has_point(p):
+		feed_ok = true
+		feed_pos = p
 
 
 func _drag(p):
 	hover = p
 	if OS.get_name() == "Android":
 		touch_move(p)
+	if feed_ok:
+		feed_pos = p
 	if hold == null:
 		return
 	var now_ms = OS.get_ticks_msec()
@@ -1751,6 +1992,8 @@ func _release(p):
 	var was_down = pointer_down
 	pointer_down = false
 	hover = p
+	feed_ok = false
+	feed_t = 0.0
 	if hold != null:
 		var h = hold
 		hold = null
@@ -1793,6 +2036,9 @@ func _release(p):
 func _go_back():
 	if tut_visible:
 		_on_tut_next()
+		return true
+	if mode == 3:
+		# дар привала обязателен: не даём закрыть панель кнопкой «назад»
 		return true
 	if mode != 0:
 		set_mode(0)
@@ -1848,7 +2094,7 @@ func _process(delta):
 		_resized()
 	update_cursor()
 	touch_update(delta)
-	if not tut_visible:
+	if not tut_visible and mode != 3:
 		play_time += delta
 		autosave_t += delta
 		for id in slot_cd.keys():
@@ -1862,8 +2108,10 @@ func _process(delta):
 			sparks_earned_total += inc
 		tick_rain(delta)
 		tick_sun(delta)
+		tick_star(delta)
 		tick_cult(delta)
 		update_phase()
+		update_feed(delta)
 		emit_particles(delta)
 		if autosave_t >= 5.0:
 			autosave_t = 0.0
@@ -1987,6 +2235,31 @@ func update_resting(delta):
 		if float(r["life"]) >= REST_LIFE:
 			spawn_smoke(r["pos"], 2)
 			resting.remove(i)
+
+
+func any_fuel_ready():
+	var vis = visible_items()
+	for k in range(vis.size()):
+		if float(slot_cd[int(vis[k])]) <= 0.0:
+			return true
+	return false
+
+
+func update_feed(delta):
+	# Удержание пальца на небе: после короткой задержки топливо летит в костёр само.
+	if not feed_ok or not pointer_down or hold != null or mode != 0 or tut_visible:
+		feed_t = 0.0
+		return
+	feed_t += delta
+	if feed_t < FEED_DELAY:
+		return
+	if not any_fuel_ready():
+		# всё на перезарядке — ждём молча, без спама «нельзя»
+		feed_t = FEED_DELAY
+		return
+	auto_throw_from(feed_pos)
+	feed_t = FEED_DELAY - FEED_INTERVAL
+	press_pos = Vector2(-9999, -9999)
 
 
 func update_flying(delta):
@@ -2179,6 +2452,7 @@ func _draw():
 	draw_set_transform(off + sh * ui_scale, 0.0, Vector2(ui_scale, ui_scale))
 	draw_sky()
 	draw_backdrop()
+	draw_star_guest()
 	draw_cultists()
 	draw_fire()
 	draw_particles_layer()
@@ -2193,6 +2467,8 @@ func _draw():
 		draw_upgrades_panel()
 	elif mode == 2:
 		draw_rebirth_panel()
+	elif mode == 3:
+		draw_camp_panel()
 	if tut_visible:
 		draw_tutorial()
 	draw_banner()
@@ -2309,6 +2585,40 @@ func draw_backdrop():
 		var gx = (float(i) * 0.043 + 0.013) * DW
 		var gh = 6.0 + 5.0 * sin(float(i) * 1.9)
 		draw_line(Vector2(gx, gy + 1.0), Vector2(gx + 4.0 * sin(float(i) * 3.1), gy - gh), gcol_l, 2.5, true)
+
+
+func draw_star_guest():
+	if star_guest == null:
+		return
+	var p = star_pos()
+	var left = clamp(float(star_guest["life"]) / STAR_GUEST_LIFE, 0.0, 1.0)
+	var rot = float(star_guest["rot"])
+	var pulse = 0.5 + 0.5 * sin(t * 5.0)
+	var pop = clamp(float(star_guest["fresh"]), 0.0, 1.0)
+	# мягкое сияние, ореол и тень на земле
+	draw_circle(p + Vector2(0.0, 24.0), 16.0, Color(0.0, 0.0, 0.0, 0.25))
+	draw_circle(p, 48.0 + 6.0 * pulse, Color(1.0, 0.82, 0.40, 0.10 + 0.05 * pulse))
+	draw_circle(p, 28.0 + 4.0 * pulse, Color(1.0, 0.90, 0.55, 0.16 + 0.08 * pulse))
+	# тающая дуга-таймер
+	draw_arc(p, 34.0, -PI * 0.5, -PI * 0.5 + TAU, 36, Color(0.0, 0.0, 0.0, 0.38), 5.0, true)
+	draw_arc(p, 34.0, -PI * 0.5, -PI * 0.5 + TAU * left, 36, Color(1.0, 0.86, 0.42, 0.95), 4.0, true)
+	# лучи-искорки
+	for i in range(6):
+		var a = rot * 0.6 + float(i) * TAU / 6.0
+		var r0 = 20.0 + 2.0 * sin(t * 6.0 + float(i))
+		var r1 = r0 + 6.0 + 4.0 * pulse
+		draw_line(p + Vector2(cos(a), sin(a)) * r0, p + Vector2(cos(a), sin(a)) * r1, Color(1.0, 0.92, 0.60, 0.75), 3.0, true)
+	# пятиконечная звезда
+	var sr = 15.0 + 4.0 * pop + 1.5 * pulse
+	draw_colored_polygon(star_pts(p.x, p.y, sr + 2.5, (sr + 2.5) * 0.46, 5, rot - PI * 0.5), Color(0.06, 0.05, 0.12))
+	draw_colored_polygon(star_pts(p.x, p.y, sr, sr * 0.46, 5, rot - PI * 0.5), Color(1.0, 0.84, 0.34))
+	draw_colored_polygon(star_pts(p.x, p.y, sr * 0.66, sr * 0.30, 5, rot - PI * 0.5), Color(1.0, 0.96, 0.72))
+	draw_circle(p + Vector2(-3.5, -3.5), 2.4, Color(1.0, 1.0, 0.92, 0.9))
+	# блёстки вокруг
+	for i in range(3):
+		var a5 = t * 1.5 + float(i) * TAU / 3.0
+		var bp = p + Vector2(cos(a5), sin(a5) * 0.7) * (30.0 + 4.0 * sin(t * 4.0 + float(i) * 2.0))
+		draw_circle(bp, 2.2 + 1.2 * pulse, Color(0.75, 0.88, 1.0, 0.85))
 
 
 func draw_cultists():
@@ -2671,7 +2981,7 @@ func draw_combo_badge():
 	if fl > 0.0:
 		draw_circle(Vector2(x + w * 0.5, y + h * 0.5), w * 0.5 + 14.0 * fl, Color(1.0, 0.86, 0.45, 0.16 * fl))
 	rrb(x, y, w, h, h * 0.5, bg, edge, 2.5)
-	var label = "КОМБО ×1,2" if armed else "СЕРИЯ " + str(combo) + "/" + str(COMBO_HITS)
+	var label = "КОМБО ×1,2" if armed else "СЕРИЯ " + str(combo) + "/" + str(combo_need())
 	var fs = fit_sz(label, w - 14.0, FONT_SMALL, 10, true)
 	txtc(x + w * 0.5, y + h * 0.5 - 1.0, label, fs, CREAM.linear_interpolate(GOLD, 0.45 + 0.55 * fl), true)
 
@@ -3012,6 +3322,97 @@ func draw_relic_card(idx, card, btn):
 		draw_cost_btn(btn, str(cost) + " " + plural_embers(cost), can, 1)
 
 
+# ================= ПРИВАЛ =================
+
+func draw_camp_panel():
+	draw_rect(Rect2(0, 0, DW, DH), Color(0.02, 0.015, 0.05, 0.70))
+	var p = R["camp_panel"]
+	var px = p.position.x
+	var py = p.position.y
+	var pw = p.size.x
+	var ph = p.size.y
+	rr(px, py + 8.0, pw, ph, 28.0, Color(0.0, 0.0, 0.0, 0.42))
+	rrb(px, py, pw, ph, 28.0, Color(0.105, 0.078, 0.155), Color(0.98, 0.74, 0.34), 4.5)
+	rr(px + 10.0, py + 9.0, pw - 20.0, 54.0, 22.0, Color(1.0, 0.72, 0.32, 0.07))
+	var title = "ДАР ПРИВАЛА"
+	var sub = "Выбери один дар — он останется до конца забега"
+	if portrait_mode:
+		txtc(px + pw * 0.5, py + 34.0, title, 27, GOLD, true)
+		var sfs = fit_sz(sub, pw - 56.0, 15, 12, false)
+		txtc(px + pw * 0.5, py + 68.0, sub, sfs, Color(0.86, 0.79, 0.72), false)
+	else:
+		txtl(px + 28.0, py + 36.0, title, 27, GOLD, true)
+		txtr(px + pw - 28.0, py + 36.0, sub, 14, Color(0.86, 0.79, 0.72), false)
+		txtc(px + pw * 0.5, py + 88.0, "Привал у костра: выбери, что укрепит пламя до конца забега.", 14, Color(0.72, 0.64, 0.60), false)
+	for i in range(R["camp_cards"].size()):
+		if i < camp_cards.size():
+			draw_camp_card(String(camp_cards[i]), R["camp_cards"][i])
+
+
+func draw_camp_take_btn(rect, label, hot):
+	var x = rect.position.x
+	var y = rect.position.y
+	var w = rect.size.x
+	var h = rect.size.y
+	var fill = Color(1.0, 0.80, 0.36) if hot else Color(1.0, 0.74, 0.28)
+	if hot:
+		rr(x - 4.0, y - 4.0, w + 8.0, h + 8.0, h * 0.36 + 4.0, Color(1.0, 0.86, 0.45, 0.22))
+	rr(x, y + 3.0, w, h, h * 0.32, Color(0.0, 0.0, 0.0, 0.22))
+	rrb(x, y, w, h, h * 0.32, fill, INK, 3.0)
+	rr(x + 5.0, y + 4.0, w - 10.0, h * 0.32, h * 0.18, Color(1.0, 0.97, 0.82, 0.32))
+	var fs = fit_sz(label, w - 24.0, 19, 12, true)
+	txtc(x + w * 0.5, y + h * 0.5 - 1.0, label, fs, INK, true)
+
+
+func draw_camp_card(id, card):
+	var x = card.position.x
+	var y = card.position.y
+	var w = card.size.x
+	var h = card.size.y
+	var tall = h > w
+	var hov = card.has_point(hover)
+	var info = null
+	for c in CAMP_CARDS:
+		if String(c["id"]) == id:
+			info = c
+	if info == null:
+		return
+	var lvl = boon_lvl(id)
+	var nm = String(info["name"])
+	var desc = String(info["desc"])
+	var ic = int(info["icon"])
+	var lvl_col = Color(0.62, 0.36, 0.16)
+	var desc_col = Color(0.30, 0.24, 0.21)
+	if hov:
+		rr(x - 6.0, y - 6.0, w + 12.0, h + 12.0, 23.0, Color(1.0, 0.82, 0.40, 0.20))
+	rr(x, y + 4.0, w, h, 18.0, Color(0.0, 0.0, 0.0, 0.25))
+	rrb(x, y, w, h, 18.0, Color(1.0, 0.978, 0.91), GOLD if hov else INK, 4.0 if hov else 3.5)
+	var btn_label = "ВЗЯТЬ"
+	if lvl > 0:
+		btn_label = "ВЗЯТЬ ЕЩЁ" if tall else "ЕЩЁ"
+	if tall:
+		draw_card_icon(ic, Vector2(x + w * 0.5, y + 86.0), 42.0)
+		var nfs = fit_sz(nm, w - 30.0, 24, 12, true)
+		txtc(x + w * 0.5, y + 154.0, nm, nfs, INK, true)
+		draw_wrapped(x + 24.0, y + 172.0, w - 48.0, desc, 14, desc_col, false, 21.0, 1)
+		if lvl > 0:
+			txtc(x + w * 0.5, y + 276.0, "Уже взят: ур. " + str(lvl), 13, lvl_col, true)
+		var br = Rect2(x + 26.0, y + h - 68.0, w - 52.0, 48.0)
+		draw_camp_take_btn(br, btn_label, hov)
+	else:
+		var cy = y + h * 0.5
+		draw_card_icon(ic, Vector2(x + 76.0, cy), 40.0)
+		var tx = x + 140.0
+		var btn = Rect2(x + w - 172.0, cy - 24.0, 148.0, 48.0)
+		var text_w = btn.position.x - 12.0 - tx
+		var nfs2 = fit_sz(nm, text_w, 19, 12, true)
+		txtl(tx, y + 48.0, nm, nfs2, INK, true)
+		draw_wrapped(tx, y + 64.0, text_w, desc, 14, desc_col, false, 19.0)
+		if lvl > 0:
+			txtl(tx, y + 128.0, "Уже взят: ур. " + str(lvl), 12, lvl_col, false)
+		draw_camp_take_btn(btn, btn_label, hov)
+
+
 # ================= ОБУЧЕНИЕ =================
 
 func draw_tutorial():
@@ -3045,18 +3446,18 @@ func draw_tutorial():
 	if tut_page == 0:
 		txtl(bx, top + 6.0, "Как раздуть костёр", 20, INK, true)
 		draw_bullets(bx, top + 28.0, bw, [
-			"Тапни по слоту внизу — топливо само полетит в костёр. Тапни по небу — тоже работает.",
-			"Перетащи предмет из слота и отпусти над огнём — сгорит сразу. Резкий смах отправляет его в полёт.",
-			"Чем жарче пламя, тем больше искр и новых видов топлива. Искры трать на улучшения сверху.",
-			"Дождь отнимает жар — пережди его, бросая топливо чаще. Культисты из улучшений делают это сами."
+			"Тапни по слоту внизу — топливо полетит в костёр. Тапни по небу — то же самое.",
+			"Зажми палец на небе — топливо начнёт лететь само, пока палец держишь.",
+			"Перетащи предмет из слота и отпусти над огнём — сгорит сразу. Резкий смах шлёт его в полёт, точки покажут, куда он упадёт.",
+			"Три попадания подряд собирают серию: следующий бросок даёт +20% искр. Промах сбрасывает серию."
 		], FONT_MED, line_col, 24.0, 7.0, EMBER)
 	else:
-		txtl(bx, top + 6.0, "Солнце и возрождение", 20, INK, true)
+		txtl(bx, top + 6.0, "Привал, звёзды и Солнце", 20, INK, true)
 		draw_bullets(bx, top + 28.0, bw, [
+			"На каждом новом этапе выбирай дар привала: 8 даров усиливают жар, искры, комбо и меткость до конца забега.",
+			"Звёздный гость появляется у костра на несколько секунд — успей коснуться, пока горит его дуга.",
 			"Солнце — финальный босс: раздуй огонь до 12 000 и держи 16 000, пока оно не отступит.",
-			"На этапе «Инферно» (жар 800) открывается Возрождение: получи угли и купи на них вечные реликвии.",
-			"Угли, реликвии и рекорды остаются навсегда. После победы над Солнцем возрождение даёт +8 углей.",
-			"Совет: перед возрождением раздуй жар как можно выше — награда растёт вместе с рекордом."
+			"На этапе «Инферно» (жар 800) открывается Возрождение: угли и реликвии остаются навсегда."
 		], FONT_MED, line_col, 24.0, 7.0, EMBER)
 	var tb = R["tut_btn"]
 	if tut_page == 0:
@@ -3214,7 +3615,115 @@ func draw_item_shape(item_id, cpos, rot=0.0, sc=1.0):
 		draw_circle(Vector2(-12, -12), 12.5, ink)
 		draw_circle(Vector2(-12, -12), 10.0, FLAME_CORE)
 		draw_spark(-12, -12, 8, GOLD)
+	elif item_id == 9:
+		# торф: спрессованные бурые брикеты с мхом и тлеющими искрами
+		draw_colored_polygon(PoolVector2Array([Vector2(-26, 4), Vector2(-20, -10), Vector2(2, -14), Vector2(14, -6), Vector2(8, 12), Vector2(-14, 16)]), ink)
+		draw_colored_polygon(PoolVector2Array([Vector2(-22, 3), Vector2(-17, -7), Vector2(0, -10), Vector2(10, -5), Vector2(5, 9), Vector2(-12, 12)]), Color(0.40, 0.29, 0.19))
+		draw_line(Vector2(-16, -4), Vector2(4, -6), Color(0.54, 0.40, 0.26), 3.0, true)
+		draw_line(Vector2(-12, 6), Vector2(6, 3), Color(0.30, 0.21, 0.14), 2.5, true)
+		draw_colored_polygon(PoolVector2Array([Vector2(2, 16), Vector2(4, 0), Vector2(20, -8), Vector2(28, 2), Vector2(22, 16)]), ink)
+		draw_colored_polygon(PoolVector2Array([Vector2(5, 13), Vector2(7, 2), Vector2(19, -5), Vector2(25, 2), Vector2(20, 13)]), Color(0.46, 0.33, 0.21))
+		draw_line(Vector2(8, 8), Vector2(22, 3), Color(0.60, 0.44, 0.28), 3.0, true)
+		draw_circle(Vector2(-16, -5), 3.6, Color(0.34, 0.50, 0.28))
+		draw_circle(Vector2(-10, -9), 2.8, Color(0.42, 0.58, 0.33))
+		draw_circle(Vector2(20, -3), 3.0, Color(0.34, 0.50, 0.28))
+		draw_circle(Vector2(-8, 4), 2.6, EMBER)
+		draw_circle(Vector2(14, 8), 2.4, FLAME_YEL)
+		draw_line(Vector2(-8, 4), Vector2(-3, 1), EMBER, 2.0, true)
+		draw_line(Vector2(14, 8), Vector2(18, 5), EMBER, 2.0, true)
+	elif item_id == 10:
+		# смоляной факел: рукоять, пропитанная смолой голова и многослойное пламя
+		draw_line(Vector2(2, 28), Vector2(-2, -2), ink, 10.0, true)
+		draw_line(Vector2(2, 28), Vector2(-2, -2), Color(0.50, 0.32, 0.18), 5.5, true)
+		rr(-11, -12, 18, 20, 5, ink)
+		rr(-8, -10, 12, 16, 4, Color(0.24, 0.17, 0.15))
+		draw_line(Vector2(-8, -4), Vector2(4, -6), ink, 3.0, true)
+		draw_line(Vector2(-8, 2), Vector2(4, 0), ink, 3.0, true)
+		draw_line(Vector2(-5, -8), Vector2(0, 2), Color(0.86, 0.52, 0.16), 2.5, true)
+		draw_circle(Vector2(-2, -16), 12.0, Color(1.0, 0.52, 0.14, 0.35))
+		draw_flame_layer(-2.0, -12.0, 20.0, 34.0, 2.0, FLAME_RED, 10)
+		draw_flame_layer(-2.0, -12.0, 14.0, 26.0, -1.5, FLAME_ORG, 10)
+		draw_flame_layer(-2.0, -12.0, 8.0, 17.0, 1.0, FLAME_YEL, 8)
+		draw_flame_layer(-2.0, -12.0, 4.5, 10.0, 0.0, FLAME_CORE, 8)
+	elif item_id == 11:
+		# янтарь: огранённый золотой самоцвет с бликом
+		draw_circle(Vector2(0, 2), 27.0, Color(1.0, 0.72, 0.26, 0.20))
+		draw_colored_polygon(PoolVector2Array([Vector2(0, -26), Vector2(19, -13), Vector2(23, 6), Vector2(10, 23), Vector2(0, 27), Vector2(-12, 21), Vector2(-23, 5), Vector2(-18, -13)]), ink)
+		draw_colored_polygon(PoolVector2Array([Vector2(0, -22), Vector2(16, -11), Vector2(19, 5), Vector2(8, 19), Vector2(0, 22), Vector2(-10, 17), Vector2(-19, 4), Vector2(-15, -11)]), Color(1.0, 0.68, 0.20))
+		draw_colored_polygon(PoolVector2Array([Vector2(0, -22), Vector2(16, -11), Vector2(3, -3), Vector2(-15, -11)]), Color(1.0, 0.86, 0.46))
+		draw_colored_polygon(PoolVector2Array([Vector2(3, -3), Vector2(19, 5), Vector2(8, 19), Vector2(0, 22)]), Color(0.92, 0.56, 0.14))
+		draw_colored_polygon(PoolVector2Array([Vector2(-15, -11), Vector2(3, -3), Vector2(0, 22), Vector2(-19, 4)]), Color(0.98, 0.74, 0.28))
+		draw_polyline(PoolVector2Array([Vector2(0, -22), Vector2(3, -3), Vector2(0, 22)]), Color(0.66, 0.40, 0.12, 0.7), 1.8, true)
+		draw_polyline(PoolVector2Array([Vector2(-15, -11), Vector2(3, -3), Vector2(19, 5)]), Color(0.66, 0.40, 0.12, 0.6), 1.8, true)
+		draw_spark(-3, -8, 9.0, Color(1.0, 1.0, 0.90, 0.92))
+		draw_spark(12, 10, 5.5, Color(1.0, 0.96, 0.80, 0.8))
 	base_tf()
+
+
+func draw_card_icon(kind, c, s):
+	# Круглая плашка дара привала с символом (8 видов).
+	var cols = [
+		Color(1.0, 0.74, 0.40),
+		Color(1.0, 0.86, 0.46),
+		Color(0.92, 0.66, 0.38),
+		Color(0.56, 0.82, 0.82),
+		Color(0.90, 0.44, 0.38),
+		Color(0.66, 0.80, 0.96),
+		Color(1.0, 0.90, 0.54),
+		Color(0.94, 0.74, 0.30)
+	]
+	var base = cols[kind % cols.size()]
+	draw_circle(c + Vector2(0.0, 2.0), s * 1.10, Color(0.10, 0.07, 0.09, 0.18))
+	draw_circle(c, s * 1.12, INK)
+	draw_circle(c, s, base)
+	draw_circle(c + Vector2(-s * 0.28, -s * 0.30), s * 0.42, Color(1.0, 1.0, 0.94, 0.22))
+	var dk = Color(0.16, 0.11, 0.10)
+	if kind == 0:
+		# пламя и линии ветра
+		draw_flame_layer(c.x - s * 0.18, c.y + s * 0.62, s * 0.72, s * 1.05, 0.0, dk, 8)
+		draw_flame_layer(c.x - s * 0.18, c.y + s * 0.62, s * 0.48, s * 0.68, 0.0, FLAME_YEL, 8)
+		draw_arc(Vector2(c.x + s * 0.48, c.y - s * 0.42), s * 0.26, PI * 0.5, PI * 1.6, 8, dk, s * 0.16, true)
+		draw_line(Vector2(c.x + s * 0.26, c.y - s * 0.16), Vector2(c.x + s * 0.92, c.y - s * 0.16), dk, s * 0.15, true)
+		draw_line(Vector2(c.x + s * 0.10, c.y + s * 0.06), Vector2(c.x + s * 0.76, c.y + s * 0.06), dk, s * 0.15, true)
+	elif kind == 1:
+		draw_spark(c.x, c.y, s * 0.92, dk)
+		draw_spark(c.x, c.y, s * 0.54, CREAM)
+		draw_circle(c + Vector2(s * 0.62, -s * 0.58), s * 0.16, dk)
+	elif kind == 2:
+		# смоляная капля
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x, c.y - s * 0.92), Vector2(c.x + s * 0.56, c.y + s * 0.16), Vector2(c.x - s * 0.56, c.y + s * 0.16)]), dk)
+		draw_circle(Vector2(c.x, c.y + s * 0.28), s * 0.60, dk)
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x, c.y - s * 0.62), Vector2(c.x + s * 0.36, c.y + s * 0.18), Vector2(c.x - s * 0.36, c.y + s * 0.18)]), Color(1.0, 0.78, 0.42))
+		draw_circle(Vector2(c.x, c.y + s * 0.28), s * 0.42, Color(1.0, 0.78, 0.42))
+		draw_circle(Vector2(c.x - s * 0.16, c.y + s * 0.16), s * 0.13, CREAM)
+	elif kind == 3:
+		# двойной шеврон «быстрее»
+		for k in range(2):
+			var ox = c.x - s * 0.30 + float(k) * s * 0.46
+			draw_polyline(PoolVector2Array([Vector2(ox - s * 0.22, c.y - s * 0.44), Vector2(ox + s * 0.20, c.y), Vector2(ox - s * 0.22, c.y + s * 0.44)]), dk, s * 0.26, true)
+	elif kind == 4:
+		# подковообразный магнит
+		draw_arc(Vector2(c.x, c.y), s * 0.54, PI, TAU, 16, dk, s * 0.36, true)
+		draw_rect(Rect2(c.x - s * 0.72, c.y, s * 0.36, s * 0.52), dk)
+		draw_rect(Rect2(c.x + s * 0.36, c.y, s * 0.36, s * 0.52), dk)
+		draw_rect(Rect2(c.x - s * 0.72, c.y + s * 0.44, s * 0.36, s * 0.26), CREAM)
+		draw_rect(Rect2(c.x + s * 0.36, c.y + s * 0.44, s * 0.36, s * 0.26), CREAM)
+	elif kind == 5:
+		# глаз
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x - s * 0.92, c.y), Vector2(c.x, c.y - s * 0.58), Vector2(c.x + s * 0.92, c.y), Vector2(c.x, c.y + s * 0.58)]), dk)
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x - s * 0.62, c.y), Vector2(c.x, c.y - s * 0.36), Vector2(c.x + s * 0.62, c.y), Vector2(c.x, c.y + s * 0.36)]), CREAM)
+		draw_circle(c, s * 0.34, dk)
+		draw_circle(c + Vector2(-s * 0.10, -s * 0.10), s * 0.12, CREAM)
+	elif kind == 6:
+		# молния
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x + s * 0.18, c.y - s * 0.92), Vector2(c.x - s * 0.52, c.y + s * 0.10), Vector2(c.x - s * 0.04, c.y + s * 0.10), Vector2(c.x - s * 0.22, c.y + s * 0.92), Vector2(c.x + s * 0.54, c.y - s * 0.14), Vector2(c.x + s * 0.06, c.y - s * 0.14)]), dk)
+	elif kind == 7:
+		# медовый родник: капля и блёстка
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x - s * 0.10, c.y - s * 0.86), Vector2(c.x + s * 0.42, c.y + s * 0.02), Vector2(c.x - s * 0.62, c.y + s * 0.02)]), dk)
+		draw_circle(Vector2(c.x - s * 0.10, c.y + s * 0.20), s * 0.52, dk)
+		draw_colored_polygon(PoolVector2Array([Vector2(c.x - s * 0.10, c.y - s * 0.54), Vector2(c.x + s * 0.24, c.y + s * 0.04), Vector2(c.x - s * 0.44, c.y + s * 0.04)]), Color(1.0, 0.84, 0.38))
+		draw_circle(Vector2(c.x - s * 0.10, c.y + s * 0.20), s * 0.34, Color(1.0, 0.84, 0.38))
+		draw_spark(c.x + s * 0.52, c.y - s * 0.52, s * 0.34, CREAM)
 
 
 func draw_up_icon(idx, c, s):
@@ -3395,6 +3904,9 @@ func cursor_state_for(p):
 			if R["slots"][i].has_point(p) and i < vis.size() and float(slot_cd[int(vis[i])]) <= 0.0:
 				return "grab"
 		return "default"
+	# звёздный гость — касание приносит награду
+	if star_guest != null and p.distance_to(star_pos()) <= STAR_GUEST_TAP:
+		return "grab"
 	# предмет, упавший рядом с костром, можно подобрать
 	for r in resting:
 		if p.distance_to(r["pos"]) <= PICKUP_RADIUS:

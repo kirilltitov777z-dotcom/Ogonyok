@@ -38,6 +38,21 @@ func init_state():
 	slot_cd = {}
 	for i in range(ITEMS.size()):
 		slot_cd[i] = 0.0
+	boons = {}
+	for c in CAMP_CARDS:
+		boons[String(c["id"])] = 0
+	camp_pending = 0
+	camp_cards = []
+	resting = []
+	combo = 0
+	combo_armed = false
+	combo_flash = 0.0
+	star_guest = null
+	star_cd = 28.0
+	stars_caught = 0
+	feed_ok = false
+	feed_t = 0.0
+	feed_pos = Vector2(0, 0)
 
 
 func make_stars():
