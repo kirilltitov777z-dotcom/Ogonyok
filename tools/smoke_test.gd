@@ -344,10 +344,14 @@ func run():
 	# курсор и тач-индикатор
 	check(C.has("CURSOR_SIZE") and int(C["CURSOR_SIZE"]) == 32 and C.has("TOUCH_FADE") and float(C["TOUCH_FADE"]) > 0.0, "cursor and touch constants set")
 	check(g.cursor_tex_spark != null and g.cursor_tex_grab != null, "spark and grab cursor textures built")
+	g.cursor_img_spark.lock()
+	g.cursor_img_grab.lock()
 	var cok = g.cursor_img_spark.get_width() == 32 and g.cursor_img_spark.get_height() == 32 and g.cursor_img_grab.get_width() == 32
 	cok = cok and g.cursor_img_spark.get_format() == Image.FORMAT_RGBA8 and g.cursor_img_spark.get_pixel(16, 16).a > 0.9
 	cok = cok and g.cursor_img_grab.get_pixel(16, 16).a > 0.9 and g.cursor_img_spark.get_pixel(0, 0).a < 0.01
 	cok = cok and g.cursor_img_spark.get_pixel(16, 16) != g.cursor_img_grab.get_pixel(16, 16)
+	g.cursor_img_spark.unlock()
+	g.cursor_img_grab.unlock()
 	check(cok, "cursor sprites are 32x32 RGBA with transparent corners and distinct art")
 	var p_scene = Vector2(g.DW * 0.5, (float(g.R["header"].end.y) + float(g.R["ground_y"])) * 0.5)
 	check(g.cursor_state_for(center(g.R["slots"][0])) == "grab", "cursor becomes grab over a ready fuel slot")
@@ -431,7 +435,7 @@ func run():
 	var mp = fp + Vector2(40.0, 0.0)
 	var away_v = Vector2(500.0, 0.0)
 	check(g.magnet_pull(mp, away_v, 0.02) == away_v, "magnet ignores items flying away from the fire")
-	var near_v = Vector2(500.0 * cos(deg2rad(30.0)), 500.0 * sin(deg2rad(30.0)))
+	var near_v = Vector2(-500.0 * cos(deg2rad(30.0)), 500.0 * sin(deg2rad(30.0)))
 	var pulled = g.magnet_pull(mp, near_v, 0.02)
 	check(pulled != near_v and abs(pulled.length() - near_v.length()) < 0.01, "magnet bends approaching items and keeps their speed")
 	var far_from_fire = fp + Vector2(200.0, 0.0)
@@ -470,7 +474,7 @@ func run():
 	var th_rest = g.thrown_total
 	g._press(rpos2)
 	check(g.hold != null and bool(g.hold["rest"]) and int(g.hold["slot"]) == -1 and int(g.hold["id"]) == rid and g.resting.size() == 0, "tapping a resting item picks it up")
-	g._release(rpos2)
+	g._release(rpos2 + Vector2(-90.0, 0.0))
 	check(g.hold == null and g.flying.size() == 1 and g.thrown_total == th_rest + 1 and float(g.slot_cd[rid]) <= 0.0, "releasing a picked item throws it without touching slot cooldown")
 	g.flying = []
 	g.resting.append({"item": 0, "pos": Vector2(fp.x + 10.0, gy - 6.0), "life": 0.0, "fresh": 0.1})
@@ -488,24 +492,25 @@ func run():
 	reset_run()
 	g._resized()
 	yield(self, "idle_frame")
+	var log_s = float(g.ITEMS[2]["sparks"]) * g.spark_mult()
 	var s_c0 = g.sparks
 	g.burn_fuel(2, g.fire_pos())
-	check(g.combo == 1 and not g.combo_armed and near(g.sparks - s_c0, 3.0 * g.spark_mult(), 0.01), "first hit starts the combo at 1")
+	check(g.combo == 1 and not g.combo_armed and near(g.sparks - s_c0, log_s, 0.01), "first hit starts the combo at 1")
 	g.burn_fuel(2, g.fire_pos())
 	check(g.combo == 2 and not g.combo_armed, "second hit builds the combo")
 	g.burn_fuel(2, g.fire_pos())
 	check(g.combo == 3 and g.combo_armed and near(g.combo_flash, 1.0, 0.001), "third hit arms the spark bonus")
 	var s_cult = g.sparks
 	g.burn_fuel(2, g.fire_pos(), 1.0, false)
-	check(g.combo_armed and near(g.sparks - s_cult, 3.0 * g.spark_mult(), 0.01), "cultist burn does not consume an armed combo")
+	check(g.combo_armed and near(g.sparks - s_cult, log_s, 0.01), "cultist burn does not consume an armed combo")
 	var s_c1 = g.sparks
 	g.burn_fuel(2, g.fire_pos())
-	check(g.combo == 0 and not g.combo_armed and near(g.sparks - s_c1, 3.0 * g.spark_mult() * 1.2, 0.01), "armed combo adds 20 percent sparks and resets")
+	check(g.combo == 0 and not g.combo_armed and near(g.sparks - s_c1, log_s * 1.2, 0.01), "armed combo adds 20 percent sparks and resets")
 	g.burn_fuel(2, g.fire_pos())
 	g.burn_fuel(2, g.fire_pos())
 	var s_c2 = g.sparks
 	g.burn_fuel(2, g.fire_pos(), 1.0, false)
-	check(g.combo == 2 and not g.combo_armed and near(g.sparks - s_c2, 3.0 * g.spark_mult(), 0.01), "cultist throws leave the combo untouched")
+	check(g.combo == 2 and not g.combo_armed and near(g.sparks - s_c2, log_s, 0.01), "cultist throws leave the combo untouched")
 	var gy2 = float(g.R["ground_y"])
 	g.flying.append({"item": 2, "pos": Vector2(120.0, gy2 - 6.0), "vel": Vector2(0.0, 50.0), "rot": 0.0, "rot_v": 0.0, "mult": 1.0, "cult": false, "life": 0.0, "state": 0, "rest": 0.0, "combo": true})
 	for si in range(4):
