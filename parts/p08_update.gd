@@ -90,11 +90,12 @@ func magnet_pull(pos, vel, delta):
 	if sp < 1.0:
 		return vel
 	var dirv = to / d
-	var ang = abs(vel.angle_to(dirv))
-	if ang > deg2rad(MAGNET_MAX_ANGLE_DEG):
+	var ang = vel.angle_to(dirv)
+	if abs(ang) > deg2rad(MAGNET_MAX_ANGLE_DEG):
 		return vel
 	var k = min(1.0, MAGNET_STRENGTH * (1.0 - d / rad) * delta)
-	return vel.linear_interpolate(dirv * sp, k)
+	# поворачиваем вектор к костру, сохраняя скорость полёта
+	return vel.rotated(ang * k)
 
 
 func preview_land_color(land, hit):
