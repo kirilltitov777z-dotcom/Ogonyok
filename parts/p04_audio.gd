@@ -24,7 +24,10 @@ func _ready():
 		add_child(music)
 		music.play()
 		music.stream_paused = muted
-	tut_visible = not tut_done
+	# запуск всегда в лаунчере «ОЧАГ»; обучение откроется при входе в «Огонёк»
+	app_screen = 0
+	tut_visible = false
+	flies_reset()
 	_resized()
 
 
@@ -53,6 +56,9 @@ func init_state():
 	feed_ok = false
 	feed_t = 0.0
 	feed_pos = Vector2(0, 0)
+	app_screen = 0
+	flies_best = 0
+	flies_reset()
 
 
 func make_stars():

@@ -172,3 +172,33 @@ func compute_layout():
 		var tp2 = Rect2(24.0, 280.0, 672.0, 560.0)
 		R["tut_panel"] = tp2
 		R["tut_btn"] = Rect2(DW * 0.5 - 150.0, tp2.end.y - 88.0, 300.0, 60.0)
+
+	# ---------- лаунчер «ОЧАГ» и мини-игра «Светлячки» ----------
+	if not portrait:
+		R["hub_sound"] = Rect2(DW - 72.0, 14.0, 52.0, 48.0)
+		R["hub_fire"] = Rect2(200.0, 130.0, 420.0, 470.0)
+		R["hub_flies"] = Rect2(660.0, 130.0, 420.0, 470.0)
+		R["flies_ground"] = 604.0
+		R["flies_field"] = Rect2(44.0, 104.0, DW - 88.0, 486.0)
+		R["flies_back"] = Rect2(16.0, 14.0, 132.0, 48.0)
+		R["flies_score_chip"] = Rect2(DW - 16.0 - 214.0, 14.0, 214.0, 48.0)
+		R["flies_timer"] = Rect2(DW * 0.5 - 190.0, 24.0, 380.0, 28.0)
+		R["flies_combo"] = Rect2(DW * 0.5 - 110.0, 62.0, 220.0, 36.0)
+		var fp_ = Rect2(DW * 0.5 - 270.0, 120.0, 540.0, 480.0)
+		R["flies_panel"] = fp_
+		R["flies_again"] = Rect2(fp_.position.x + 70.0, fp_.end.y - 142.0, 400.0, 56.0)
+		R["flies_hub"] = Rect2(fp_.position.x + 120.0, fp_.end.y - 74.0, 300.0, 48.0)
+	else:
+		R["hub_sound"] = Rect2(DW - 70.0, 26.0, 52.0, 48.0)
+		R["hub_fire"] = Rect2(46.0, 200.0, 628.0, 440.0)
+		R["hub_flies"] = Rect2(46.0, 664.0, 628.0, 440.0)
+		R["flies_ground"] = 1142.0
+		R["flies_field"] = Rect2(36.0, 162.0, DW - 72.0, 950.0)
+		R["flies_back"] = Rect2(14.0, 16.0, 132.0, 48.0)
+		R["flies_score_chip"] = Rect2(DW - 14.0 - 220.0, 16.0, 220.0, 48.0)
+		R["flies_timer"] = Rect2(24.0, 82.0, DW - 48.0, 28.0)
+		R["flies_combo"] = Rect2(DW * 0.5 - 110.0, 118.0, 220.0, 36.0)
+		var fp2_ = Rect2(60.0, 380.0, 600.0, 520.0)
+		R["flies_panel"] = fp2_
+		R["flies_again"] = Rect2(fp2_.position.x + 50.0, fp2_.end.y - 152.0, 500.0, 58.0)
+		R["flies_hub"] = Rect2(fp2_.position.x + 100.0, fp2_.end.y - 80.0, 400.0, 48.0)

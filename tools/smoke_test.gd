@@ -41,6 +41,17 @@ func near(a, b, eps=0.001):
 
 func reset_run():
 	g.mode = 0
+	g.app_screen = 1
+	g.flies_state = 0
+	g.flies_time = 0.0
+	g.flies_score = 0
+	g.flies_combo = 0
+	g.flies_best_combo = 0
+	g.flies_caught = 0
+	g.flies_spawn_t = 0.0
+	g.flies_list = []
+	g.flies_pops = []
+	g.flies_new_best = false
 	g.pending_rebirth = false
 	g.flying = []
 	g.resting = []
@@ -180,6 +191,31 @@ func check_layout(w, h, label):
 	var tb = g.R["tut_btn"]
 	check(rect_in(tp, full) and rect_in(tb, tp), label + ": tutorial panel and button fit")
 
+	# лаунчер «ОЧАГ»
+	var ok_hub = rect_in(g.R["hub_sound"], full) and rect_in(g.R["hub_fire"], full) and rect_in(g.R["hub_flies"], full)
+	ok_hub = ok_hub and not rects_overlap(g.R["hub_fire"], g.R["hub_flies"])
+	ok_hub = ok_hub and not rects_overlap(g.R["hub_sound"], g.R["hub_fire"]) and not rects_overlap(g.R["hub_sound"], g.R["hub_flies"])
+	ok_hub = ok_hub and g.R["hub_fire"].position.y >= 120.0 and g.R["hub_fire"].end.y <= h - 70.0
+	ok_hub = ok_hub and g.R["hub_flies"].position.y >= 120.0 and g.R["hub_flies"].end.y <= h - 70.0
+	check(ok_hub, label + ": hub cards and sound fit without overlap")
+
+	# мини-игра «Светлячки»
+	var fb = g.R["flies_back"]
+	var fsc = g.R["flies_score_chip"]
+	var ftm = g.R["flies_timer"]
+	var fcm = g.R["flies_combo"]
+	var fpn = g.R["flies_panel"]
+	var fld = g.R["flies_field"]
+	var ok_fl = rect_in(fb, full) and rect_in(fsc, full) and rect_in(ftm, full) and rect_in(fcm, full)
+	ok_fl = ok_fl and rect_in(fld, full) and fld.end.y <= float(g.R["flies_ground"])
+	ok_fl = ok_fl and not rects_overlap(fb, fsc) and not rects_overlap(ftm, fsc) and not rects_overlap(fb, ftm)
+	ok_fl = ok_fl and not rects_overlap(fld, fb) and not rects_overlap(fld, fsc) and not rects_overlap(fld, ftm)
+	ok_fl = ok_fl and rect_in(fpn, full)
+	ok_fl = ok_fl and rect_in(g.R["flies_again"], fpn) and rect_in(g.R["flies_hub"], fpn)
+	ok_fl = ok_fl and rect_in(g.R["flies_again"], full) and rect_in(g.R["flies_hub"], full)
+	ok_fl = ok_fl and not rects_overlap(g.R["flies_again"], g.R["flies_hub"])
+	check(ok_fl, label + ": fireflies field, HUD and results panel fit")
+
 
 func run():
 	var df = Directory.new()
@@ -201,7 +237,7 @@ func run():
 		quit(1)
 		return
 	C = g.get_script().get_script_constant_map()
-	check(C.has("VERSION_TEXT") and String(C["VERSION_TEXT"]) == "v1.0", "version is v1.0")
+	check(C.has("VERSION_TEXT") and String(C["VERSION_TEXT"]) == "v1.1", "version is v1.1")
 	check(C.has("BASE_HEAT") and near(float(C["BASE_HEAT"]), 12.0) and C.has("SUN_GOAL") and near(float(C["SUN_GOAL"]), 16000.0), "core constants set")
 	check(C.has("PHASE_NAMES") and C["PHASE_NAMES"].size() == 6 and String(C["PHASE_NAMES"][5]) == "Солнце", "six stages with the Sun finale")
 	check(C.has("BASE_BURN") and near(float(C["BASE_BURN"]), 0.032, 0.0001) and C.has("CULT_BASE") and near(float(C["CULT_BASE"]), 3.4, 0.001), "easier fire constants set")
@@ -226,8 +262,27 @@ func run():
 		if g.fsnap(ts) != ts:
 			tiers_ok = false
 	check(tiers_ok and g.fsnap(13) == 14 and g.fsnap(20) == 19 and g.fsnap(30) == 28, "fsnap maps into the three tiers")
-	check(g.mode == 0 and g.tut_visible and g.tut_page == 0 and not g.tut_done, "new game starts on the fire with tutorial")
+	check(g.app_screen == 0 and not g.tut_visible and g.mode == 0 and not g.tut_done, "new game starts in the hub with tutorial waiting")
 	check(near(g.heat, 12.0, 0.01) and near(g.sparks, 0.0, 0.01) and g.phase == 0, "fresh start values")
+	check(C.has("FLIES_TIME") and near(float(C["FLIES_TIME"]), 40.0, 0.001) and C.has("FLIES_BASE_SCORE") and int(C["FLIES_BASE_SCORE"]) == 10 and C.has("FLIES_MAX_COMBO") and int(C["FLIES_MAX_COMBO"]) == 5 and C.has("FLIES_GOLD_MULT") and int(C["FLIES_GOLD_MULT"]) == 3 and C.has("FLIES_CAP") and int(C["FLIES_CAP"]) == 9, "fireflies constants set")
+	check(g.R.has("hub_fire") and g.R.has("hub_flies") and g.R.has("hub_sound") and g.R.has("flies_field") and g.R.has("flies_back") and g.R.has("flies_again") and g.R.has("flies_hub") and g.R.has("flies_panel"), "hub and fireflies layout rects exist")
+	check(g.cursor_state_for(center(g.R["hub_fire"])) == "grab" and g.cursor_state_for(center(g.R["hub_flies"])) == "grab" and g.cursor_state_for(center(g.R["hub_sound"])) == "grab", "hub cards and sound use the grab cursor")
+	check(g.cursor_state_for(Vector2(8.0, g.DH - 8.0)) == "default", "empty hub corner uses the default cursor")
+	# звук в лаунчере
+	var m_hub0 = g.muted
+	var p_hsnd = center(g.R["hub_sound"])
+	g._press(p_hsnd)
+	g._release(p_hsnd)
+	check(g.muted != m_hub0 and g.app_screen == 0, "hub sound button toggles mute")
+	g._press(p_hsnd)
+	g._release(p_hsnd)
+	check(g.muted == m_hub0 and g.app_screen == 0, "hub sound button toggles back")
+	# вход в «Огонёк» с карточки лаунчера
+	var p_hfire = center(g.R["hub_fire"])
+	g._press(p_hfire)
+	g._release(p_hfire)
+	check(g.app_screen == 1 and g.tut_visible and g.tut_page == 0 and g.mode == 0, "tapping the Ogonyok card enters the fire and opens the tutorial")
+	check(near(g.heat, 12.0, 0.01) and near(g.sparks, 0.0, 0.01) and g.phase == 0, "new game still has fresh fire values")
 	check(g.visible_items().size() == 3 and g.item_unlocked(0) and g.item_unlocked(2) and not g.item_unlocked(3), "only three basic fuels are visible at start")
 
 	# никаких внешних ссылок в исходнике игры
@@ -903,6 +958,7 @@ func run():
 	g.camp_pending = 0
 	g.camp_cards = []
 	g.stars_caught = 4
+	g.flies_best = 345
 	g.save_game()
 	g.sparks = 0.0
 	g.heat = 1.0
@@ -930,6 +986,7 @@ func run():
 		g.boons[String(bc["id"])] = 0
 	g.stars_caught = 0
 	g.camp_pending = 0
+	g.flies_best = 0
 	g.load_game()
 	check(near(g.sparks, 12345.5, 0.01) and near(g.heat, 950.0, 0.01) and near(g.max_heat_run, 1500.0, 0.01) and near(g.max_heat_ever, 5000.0, 0.01), "save/load restores sparks and heat records")
 	check(g.phase == 3 and g.max_phase_run == 3 and g.embers == 7 and g.embers_total == 30 and g.reborn_count == 2, "save/load restores stage, embers and rebirths")
@@ -950,6 +1007,7 @@ func run():
 		if g.boon_lvl(String(bc["id"])) != int(set_boons[String(bc["id"])]):
 			boons_ok = false
 	check(boons_ok and g.stars_caught == 4 and g.camp_pending == 0 and g.mode == 0 and g.star_guest == null, "save/load restores boons, stars and camp state")
+	check(g.flies_best == 345, "save/load restores the fireflies best score")
 
 	# загрузка с мусорными значениями
 	var tcfg = ConfigFile.new()
@@ -962,6 +1020,7 @@ func run():
 	tcfg.set_value("game", "tut_v", 0)
 	tcfg.set_value("game", "camp_pending", 1)
 	tcfg.set_value("game", "stars", -4)
+	tcfg.set_value("flies", "best", -12)
 	for k in UP_KINDS_T:
 		tcfg.set_value("ups", k, 99)
 	for r in RELIC_IDS_T:
@@ -986,6 +1045,7 @@ func run():
 	check(not g.tut_done, "old tutorial version reopens the tutorial")
 	check(int(g.boon_lvl("dry")) == 99 and int(g.boon_lvl("spark")) == 1 and int(g.boon_lvl("dew")) == 0 and int(g.boon_lvl("birch")) == 0, "load clamps boon levels and defaults missing ones to zero")
 	check(g.camp_pending == 1 and g.stars_caught == 0 and g.mode == 0 and g.camp_cards.size() == 0, "pending camp waits while the tutorial is not done")
+	check(g.flies_best == 0, "load clamps a negative fireflies best to zero")
 
 	# отложенный дар привала после перезапуска
 	var ccfg = ConfigFile.new()
@@ -1000,7 +1060,7 @@ func run():
 		ccfg.set_value("boons", String(bc["id"]), 0)
 	ccfg.save("user://ogonyok.cfg")
 	g.load_game()
-	check(g.tut_done and g.mode == 3 and g.camp_pending == 1 and g.camp_cards.size() == 3, "loading a pending camp reopens the boon choice")
+	check(g.tut_done and g.mode == 3 and g.camp_pending == 1 and g.camp_cards.size() == 3 and g.flies_best == 0, "loading a pending camp reopens the boon choice")
 	check(g.R.has("camp_cards") and g.R["camp_cards"].size() == 3, "camp layout is ready right after loading a pending camp")
 	var pend_id = String(g.camp_cards[0])
 	var pend_p = center(g.R["camp_cards"][0])
@@ -1104,18 +1164,135 @@ func run():
 	check(g.embers == 2 and g.relic_lvl("soul") == 1, "tapping relic buy button buys a relic")
 
 	g.set_mode(1)
-	check(g._go_back() and g.mode == 0, "back closes upgrades panel")
+	check(g._go_back() and g.mode == 0 and g.app_screen == 1, "back closes upgrades panel")
 	g.open_tutorial()
 	check(g.tut_visible and g.tut_page == 0, "tutorial can be reopened")
 	g._go_back()
 	check(g.tut_visible and g.tut_page == 1, "back advances tutorial page")
 	g._go_back()
 	check(not g.tut_visible, "back closes tutorial on last page")
-	g.set_mode(0)
-	check(not g._go_back(), "back on the game screen is not consumed")
+	check(g._go_back() and g.app_screen == 0, "back from the fire returns to the hub")
+	check(not g._go_back(), "back on the hub is not consumed")
+
+	# мини-игра «Светлячки»
+	g.flies_best = 0
+	var p_hfl = center(g.R["hub_flies"])
+	g._press(p_hfl)
+	g._release(p_hfl)
+	check(g.app_screen == 2 and g.flies_state == 1 and near(g.flies_time, 40.0, 0.01) and g.flies_score == 0 and g.flies_list.size() == 3, "tapping the Fireflies card starts a 40 second round with three fireflies")
+	check(g.cursor_state_for(center(g.R["flies_back"])) == "grab", "grab cursor over the back button in Fireflies")
+	g.flies_list = []
+	g.flies_spawn_t = 999.0
+	g.flies_combo = 0
+	g.flies_score = 0
+	g.flies_caught = 0
+	g.flies_best_combo = 0
+	g.flies_pops = []
+	var fest = {"x": 300.0, "y": 300.0, "vx": 0.0, "vy": 0.0, "ph": 0.0, "amp": 10.0, "life": 3.0, "max_life": 3.0, "age": 1.0, "gold": false, "r": 12.0}
+	g.flies_list.append(fest.duplicate())
+	check(g.cursor_state_for(center(g.R["flies_field"])) == "spark", "empty meadow shows the spark cursor")
+	var fp_test = g.fly_pos(g.flies_list[0])
+	check(g.cursor_state_for(fp_test) == "grab", "grab cursor over a glowing firefly")
+	g._press(fp_test)
+	g._release(fp_test)
+	check(g.flies_score == 10 and g.flies_combo == 1 and g.flies_caught == 1 and g.flies_list.size() == 0 and g.flies_best_combo == 1, "tapping a firefly catches it for base points")
+	var exp_combo = 1
+	var combo_ok = true
+	for ci in range(6):
+		g.flies_list.append(fest.duplicate())
+		var cp2 = g.fly_pos(g.flies_list[0])
+		var before_c = g.flies_score
+		g._press(cp2)
+		g._release(cp2)
+		exp_combo = min(5, exp_combo + 1)
+		var exp_gain = 10 * exp_combo
+		if g.flies_combo != exp_combo or g.flies_score - before_c != exp_gain or g.flies_list.size() != 0:
+			combo_ok = false
+	check(combo_ok and g.flies_score == 250 and g.flies_best_combo == 5 and g.flies_caught == 7, "each catch raises the combo up to x5 and pays 10 x combo")
+	g.flies_combo = 0
+	var gold_f = fest.duplicate()
+	gold_f["gold"] = true
+	gold_f["r"] = 16.0
+	g.flies_list.append(gold_f)
+	var sgold0 = g.flies_score
+	var gp = g.fly_pos(g.flies_list[0])
+	g._press(gp)
+	g._release(gp)
+	check(g.flies_score - sgold0 == 30 and g.flies_combo == 1, "a golden firefly pays triple points")
+	g._press(Vector2(1000.0, 500.0))
+	g._release(Vector2(1000.0, 500.0))
+	check(g.flies_score - sgold0 == 30 and g.flies_combo == 1, "tapping empty air changes nothing")
+	var esc_f = fest.duplicate()
+	esc_f["life"] = 0.05
+	g.flies_list.append(esc_f)
+	var score_before_esc = g.flies_score
+	g.update_flies(0.06)
+	check(g.flies_combo == 0 and g.flies_score == score_before_esc and g.flies_list.size() == 0, "an escaped firefly resets the combo without taking points")
+	g.flies_time = 0.2
+	g.update_flies(0.25)
+	check(g.flies_state == 2 and g.flies_time == 0.0 and g.flies_best == 280 and g.flies_new_best, "timer runs out and saves a new best score")
+	check(g.cursor_state_for(center(g.R["flies_again"])) == "grab" and g.cursor_state_for(center(g.R["flies_hub"])) == "grab", "results buttons use the grab cursor")
+	g._press(center(g.R["flies_again"]))
+	g._release(center(g.R["flies_again"]))
+	check(g.flies_state == 1 and near(g.flies_time, 40.0, 0.01) and g.flies_score == 0 and g.flies_list.size() == 3 and g.flies_best == 280, "Ещё раз restarts the round and keeps the best score")
+	g.flies_list = []
+	g.flies_spawn_t = 999.0
+	g.flies_list.append(fest.duplicate())
+	var rp2 = g.fly_pos(g.flies_list[0])
+	g._press(rp2)
+	g._release(rp2)
+	g.flies_time = 0.05
+	g.update_flies(0.1)
+	check(g.flies_state == 2 and g.flies_score == 10 and g.flies_best == 280 and not g.flies_new_best, "a lower score does not replace the best")
+	g._press(center(g.R["flies_hub"]))
+	g._release(center(g.R["flies_hub"]))
+	check(g.app_screen == 0 and g.flies_state == 0, "В ОЧАГ returns from results to the hub")
+	g._press(center(g.R["hub_flies"]))
+	g._release(center(g.R["hub_flies"]))
+	check(g.app_screen == 2 and g.flies_state == 1, "Fireflies restarts from the hub card")
+	g._press(center(g.R["flies_back"]))
+	g._release(center(g.R["flies_back"]))
+	check(g.app_screen == 0 and g.flies_state == 0, "back arrow returns to the hub from the meadow")
+	g.start_flies()
+	check(g._go_back() and g.app_screen == 0, "system back from Fireflies returns to the hub")
 
 	# прогон отрисовки в разных состояниях (на случай активного рендера)
 	reset_run()
+	g.app_screen = 0
+	g.update()
+	yield(self, "idle_frame")
+	g.hover = center(g.R["hub_fire"])
+	g.update()
+	yield(self, "idle_frame")
+	g.start_flies()
+	g.hover = center(g.R["flies_back"])
+	g.update()
+	yield(self, "idle_frame")
+	g.flies_combo = 3
+	g.flies_score = 120
+	g.update()
+	yield(self, "idle_frame")
+	g.flies_state = 2
+	g.flies_score = 0
+	g.flies_best = 12
+	g.flies_new_best = false
+	g.flies_best_combo = 2
+	g.flies_caught = 3
+	g.hover = center(g.R["flies_again"])
+	g.update()
+	yield(self, "idle_frame")
+	g.flies_new_best = true
+	g.flies_score = 34
+	g.flies_best = 34
+	g.flies_best_combo = 3
+	g.flies_caught = 5
+	g.hover = center(g.R["flies_hub"])
+	g.update()
+	yield(self, "idle_frame")
+	reset_run()
+	g._resized()
+	g.update()
+	yield(self, "idle_frame")
 	g.mode = 1
 	g.update()
 	yield(self, "idle_frame")

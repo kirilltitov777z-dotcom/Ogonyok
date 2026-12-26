@@ -44,6 +44,31 @@ func _press(p):
 	hover = p
 	feed_ok = false
 	feed_t = 0.0
+	if app_screen == 0:
+		# лаунчер «ОЧАГ»
+		press_pos = Vector2(-9999, -9999)
+		if R["hub_fire"].has_point(p):
+			start_fire()
+		elif R["hub_flies"].has_point(p):
+			start_flies()
+		elif growr(R["hub_sound"], 6.0).has_point(p):
+			toggle_mute()
+		return
+	if app_screen == 2:
+		# мини-игра «Светлячки»
+		press_pos = Vector2(-9999, -9999)
+		if R["flies_back"].has_point(p):
+			go_hub()
+			return
+		if flies_state == 2:
+			if R["flies_again"].has_point(p):
+				start_flies()
+			elif R["flies_hub"].has_point(p):
+				go_hub()
+			return
+		if flies_state == 1:
+			flies_tap(p)
+		return
 	if tut_visible:
 		press_pos = Vector2(-9999, -9999)
 		if growr(R["tut_btn"], 6.0).has_point(p):
@@ -172,6 +197,8 @@ func _drag(p):
 	hover = p
 	if OS.get_name() == "Android":
 		touch_move(p)
+	if app_screen != 1:
+		return
 	if feed_ok:
 		feed_pos = p
 	if hold == null:
@@ -195,6 +222,8 @@ func _release(p):
 	hover = p
 	feed_ok = false
 	feed_t = 0.0
+	if app_screen != 1:
+		return
 	if hold != null:
 		var h = hold
 		hold = null
@@ -235,6 +264,11 @@ func _release(p):
 
 
 func _go_back():
+	if app_screen == 2:
+		go_hub()
+		return true
+	if app_screen != 1:
+		return false
 	if tut_visible:
 		_on_tut_next()
 		return true
@@ -244,7 +278,9 @@ func _go_back():
 	if mode != 0:
 		set_mode(0)
 		return true
-	return false
+	save_game()
+	go_hub()
+	return true
 
 
 func _notification(what):
@@ -254,6 +290,8 @@ func _notification(what):
 			if _go_back():
 				return
 		get_tree().quit()
+	elif what == 1007:
+		_go_back()
 
 
 func _unhandled_input(event):

@@ -32,6 +32,7 @@ func save_game():
 		cfg.set_value("boons", bid, boon_lvl(bid))
 	cfg.set_value("game", "camp_pending", camp_pending)
 	cfg.set_value("game", "stars", stars_caught)
+	cfg.set_value("flies", "best", flies_best)
 	cfg.save(SAVE_FILE)
 
 
@@ -79,6 +80,7 @@ func load_game():
 		boons[bid] = int(clamp(int(cfg.get_value("boons", bid, 0)), 0, int(c["max"])))
 	camp_pending = int(clamp(int(cfg.get_value("game", "camp_pending", 0)), 0, 1))
 	stars_caught = max(0, int(cfg.get_value("game", "stars", 0)))
+	flies_best = max(0, int(cfg.get_value("flies", "best", 0)))
 	star_guest = null
 	star_cd = 28.0
 	resting = []

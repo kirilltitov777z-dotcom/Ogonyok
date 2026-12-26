@@ -9,32 +9,39 @@ func _draw():
 		var k = min(1.0, shake_t / 0.25)
 		sh = Vector2(sin(t * 71.0), cos(t * 63.0)) * 7.0 * k
 	draw_set_transform(off + sh * ui_scale, 0.0, Vector2(ui_scale, ui_scale))
-	draw_sky()
-	draw_backdrop()
-	draw_star_guest()
-	draw_cultists()
-	draw_fire()
-	draw_particles_layer()
-	draw_flying_items()
-	draw_resting()
-	draw_rain_layer()
-	draw_floaters()
-	draw_hud()
-	draw_slots()
-	draw_hold()
-	if mode == 1:
-		draw_upgrades_panel()
-	elif mode == 2:
-		draw_rebirth_panel()
-	elif mode == 3:
-		draw_camp_panel()
-	if tut_visible:
-		draw_tutorial()
-	draw_banner()
-	draw_toast()
-	draw_touch_ind()
-	if flash_t > 0.0:
-		draw_rect(Rect2(0, 0, DW, DH), Color(flash_col.r, flash_col.g, flash_col.b, min(0.5, flash_t * 1.1)))
+	if app_screen == 0:
+		draw_hub()
+		draw_touch_ind()
+	elif app_screen == 2:
+		draw_flies()
+		draw_touch_ind()
+	else:
+		draw_sky()
+		draw_backdrop()
+		draw_star_guest()
+		draw_cultists()
+		draw_fire()
+		draw_particles_layer()
+		draw_flying_items()
+		draw_resting()
+		draw_rain_layer()
+		draw_floaters()
+		draw_hud()
+		draw_slots()
+		draw_hold()
+		if mode == 1:
+			draw_upgrades_panel()
+		elif mode == 2:
+			draw_rebirth_panel()
+		elif mode == 3:
+			draw_camp_panel()
+		if tut_visible:
+			draw_tutorial()
+		draw_banner()
+		draw_toast()
+		draw_touch_ind()
+		if flash_t > 0.0:
+			draw_rect(Rect2(0, 0, DW, DH), Color(flash_col.r, flash_col.g, flash_col.b, min(0.5, flash_t * 1.1)))
 	draw_set_transform(Vector2(0, 0), 0.0, Vector2(1, 1))
 
 

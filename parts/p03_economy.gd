@@ -606,4 +606,4 @@ func auto_throw_from(p):
 
 
 func fire_ready() -> bool:
-	return mode == 0 and not tut_visible
+	return app_screen == 1 and mode == 0 and not tut_visible

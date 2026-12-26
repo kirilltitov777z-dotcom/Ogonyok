@@ -6,7 +6,9 @@ func _process(delta):
 		_resized()
 	update_cursor()
 	touch_update(delta)
-	if not tut_visible and mode != 3:
+	if app_screen == 2:
+		update_flies(delta)
+	if app_screen == 1 and not tut_visible and mode != 3:
 		play_time += delta
 		autosave_t += delta
 		for id in slot_cd.keys():
@@ -28,11 +30,12 @@ func _process(delta):
 		if autosave_t >= 5.0:
 			autosave_t = 0.0
 			save_game()
-	update_flying(delta)
-	update_resting(delta)
-	update_particles(delta)
-	update_floaters(delta)
-	update_rain_drops(delta)
+	if app_screen == 1:
+		update_flying(delta)
+		update_resting(delta)
+		update_particles(delta)
+		update_floaters(delta)
+		update_rain_drops(delta)
 	if toast_t > 0.0:
 		toast_t = max(0.0, toast_t - delta)
 	if banner_t > 0.0:

@@ -7,7 +7,7 @@ extends Node2D
 
 const DESIGN_L = Vector2(1280, 720)
 const DESIGN_P = Vector2(720, 1280)
-const VERSION_TEXT = "v1.0"
+const VERSION_TEXT = "v1.1"
 const SAVE_TUT_VERSION = 2
 const SAVE_FILE = "user://ogonyok.cfg"
 
@@ -162,7 +162,7 @@ var sun_k = 0.0
 var rain_k = 0.0
 
 # экран
-var mode = 0                # 0 игра, 1 улучшения, 2 возрождение
+var mode = 0                # 0 игра, 1 улучшения, 2 возрождение, 3 привал
 var vp = Vector2(1280, 720)
 var DW = 1280.0
 var DH = 720.0
@@ -256,3 +256,17 @@ var feed_pos = Vector2(0, 0)
 var star_guest = null
 var star_cd = 28.0
 var stars_caught = 0
+
+# лаунчер «ОЧАГ» и мини-игра «Светлячки»
+var app_screen = 0          # 0 — лаунчер, 1 — «Огонёк», 2 — «Светлячки»
+var flies_state = 0         # 0 — до старта, 1 — идёт раунд, 2 — итоги
+var flies_time = 0.0
+var flies_score = 0
+var flies_combo = 0
+var flies_best_combo = 0
+var flies_caught = 0
+var flies_spawn_t = 0.0
+var flies_list = []
+var flies_pops = []
+var flies_new_best = false
+var flies_best = 0

@@ -2,9 +2,9 @@ config_version=4
 
 [application]
 
-config/name="ОГОНЁК"
-config/version="1.0"
-config/description="ОГОНЁК — инкрементальная игра про костёр: бросай топливо в огонь, раздувай пламя, переживи дождь, победи Солнце и возродись из пепла."
+config/name="ОЧАГ"
+config/version="1.1"
+config/description="ОЧАГ — два тёплых огонька на ночь: «Огонёк» (инкрементальный костёр с 12 видами топлива, дарами привала и Солнцем) и «Светлячки» (мини-игра на 40 секунд)."
 run/main_scene="res://main.tscn"
 config/icon="res://icon.png"
 boot_splash/image="res://icon.png"

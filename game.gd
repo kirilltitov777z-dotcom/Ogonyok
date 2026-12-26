@@ -7,7 +7,7 @@ extends Node2D
 
 const DESIGN_L = Vector2(1280, 720)
 const DESIGN_P = Vector2(720, 1280)
-const VERSION_TEXT = "v1.0"
+const VERSION_TEXT = "v1.1"
 const SAVE_TUT_VERSION = 2
 const SAVE_FILE = "user://ogonyok.cfg"
 
@@ -162,7 +162,7 @@ var sun_k = 0.0
 var rain_k = 0.0
 
 # экран
-var mode = 0                # 0 игра, 1 улучшения, 2 возрождение
+var mode = 0                # 0 игра, 1 улучшения, 2 возрождение, 3 привал
 var vp = Vector2(1280, 720)
 var DW = 1280.0
 var DH = 720.0
@@ -256,6 +256,20 @@ var feed_pos = Vector2(0, 0)
 var star_guest = null
 var star_cd = 28.0
 var stars_caught = 0
+
+# лаунчер «ОЧАГ» и мини-игра «Светлячки»
+var app_screen = 0          # 0 — лаунчер, 1 — «Огонёк», 2 — «Светлячки»
+var flies_state = 0         # 0 — до старта, 1 — идёт раунд, 2 — итоги
+var flies_time = 0.0
+var flies_score = 0
+var flies_combo = 0
+var flies_best_combo = 0
+var flies_caught = 0
+var flies_spawn_t = 0.0
+var flies_list = []
+var flies_pops = []
+var flies_new_best = false
+var flies_best = 0
 # ---------------- шрифты, текст, примитивы ----------------
 
 func fsnap(sz):
@@ -1118,7 +1132,7 @@ func auto_throw_from(p):
 
 
 func fire_ready() -> bool:
-	return mode == 0 and not tut_visible
+	return app_screen == 1 and mode == 0 and not tut_visible
 # ---------------- запуск и звук ----------------
 
 func _ready():
@@ -1145,7 +1159,10 @@ func _ready():
 		add_child(music)
 		music.play()
 		music.stream_paused = muted
-	tut_visible = not tut_done
+	# запуск всегда в лаунчере «ОЧАГ»; обучение откроется при входе в «Огонёк»
+	app_screen = 0
+	tut_visible = false
+	flies_reset()
 	_resized()
 
 
@@ -1174,6 +1191,9 @@ func init_state():
 	feed_ok = false
 	feed_t = 0.0
 	feed_pos = Vector2(0, 0)
+	app_screen = 0
+	flies_best = 0
+	flies_reset()
 
 
 func make_stars():
@@ -1556,6 +1576,7 @@ func save_game():
 		cfg.set_value("boons", bid, boon_lvl(bid))
 	cfg.set_value("game", "camp_pending", camp_pending)
 	cfg.set_value("game", "stars", stars_caught)
+	cfg.set_value("flies", "best", flies_best)
 	cfg.save(SAVE_FILE)
 
 
@@ -1603,6 +1624,7 @@ func load_game():
 		boons[bid] = int(clamp(int(cfg.get_value("boons", bid, 0)), 0, int(c["max"])))
 	camp_pending = int(clamp(int(cfg.get_value("game", "camp_pending", 0)), 0, 1))
 	stars_caught = max(0, int(cfg.get_value("game", "stars", 0)))
+	flies_best = max(0, int(cfg.get_value("flies", "best", 0)))
 	star_guest = null
 	star_cd = 28.0
 	resting = []
@@ -1797,6 +1819,36 @@ func compute_layout():
 		var tp2 = Rect2(24.0, 280.0, 672.0, 560.0)
 		R["tut_panel"] = tp2
 		R["tut_btn"] = Rect2(DW * 0.5 - 150.0, tp2.end.y - 88.0, 300.0, 60.0)
+
+	# ---------- лаунчер «ОЧАГ» и мини-игра «Светлячки» ----------
+	if not portrait:
+		R["hub_sound"] = Rect2(DW - 72.0, 14.0, 52.0, 48.0)
+		R["hub_fire"] = Rect2(200.0, 130.0, 420.0, 470.0)
+		R["hub_flies"] = Rect2(660.0, 130.0, 420.0, 470.0)
+		R["flies_ground"] = 604.0
+		R["flies_field"] = Rect2(44.0, 104.0, DW - 88.0, 486.0)
+		R["flies_back"] = Rect2(16.0, 14.0, 132.0, 48.0)
+		R["flies_score_chip"] = Rect2(DW - 16.0 - 214.0, 14.0, 214.0, 48.0)
+		R["flies_timer"] = Rect2(DW * 0.5 - 190.0, 24.0, 380.0, 28.0)
+		R["flies_combo"] = Rect2(DW * 0.5 - 110.0, 62.0, 220.0, 36.0)
+		var fp_ = Rect2(DW * 0.5 - 270.0, 120.0, 540.0, 480.0)
+		R["flies_panel"] = fp_
+		R["flies_again"] = Rect2(fp_.position.x + 70.0, fp_.end.y - 142.0, 400.0, 56.0)
+		R["flies_hub"] = Rect2(fp_.position.x + 120.0, fp_.end.y - 74.0, 300.0, 48.0)
+	else:
+		R["hub_sound"] = Rect2(DW - 70.0, 26.0, 52.0, 48.0)
+		R["hub_fire"] = Rect2(46.0, 200.0, 628.0, 440.0)
+		R["hub_flies"] = Rect2(46.0, 664.0, 628.0, 440.0)
+		R["flies_ground"] = 1142.0
+		R["flies_field"] = Rect2(36.0, 162.0, DW - 72.0, 950.0)
+		R["flies_back"] = Rect2(14.0, 16.0, 132.0, 48.0)
+		R["flies_score_chip"] = Rect2(DW - 14.0 - 220.0, 16.0, 220.0, 48.0)
+		R["flies_timer"] = Rect2(24.0, 82.0, DW - 48.0, 28.0)
+		R["flies_combo"] = Rect2(DW * 0.5 - 110.0, 118.0, 220.0, 36.0)
+		var fp2_ = Rect2(60.0, 380.0, 600.0, 520.0)
+		R["flies_panel"] = fp2_
+		R["flies_again"] = Rect2(fp2_.position.x + 50.0, fp2_.end.y - 152.0, 500.0, 58.0)
+		R["flies_hub"] = Rect2(fp2_.position.x + 100.0, fp2_.end.y - 80.0, 400.0, 48.0)
 # ---------------- ввод ----------------
 
 func design_pos(p):
@@ -1843,6 +1895,31 @@ func _press(p):
 	hover = p
 	feed_ok = false
 	feed_t = 0.0
+	if app_screen == 0:
+		# лаунчер «ОЧАГ»
+		press_pos = Vector2(-9999, -9999)
+		if R["hub_fire"].has_point(p):
+			start_fire()
+		elif R["hub_flies"].has_point(p):
+			start_flies()
+		elif growr(R["hub_sound"], 6.0).has_point(p):
+			toggle_mute()
+		return
+	if app_screen == 2:
+		# мини-игра «Светлячки»
+		press_pos = Vector2(-9999, -9999)
+		if R["flies_back"].has_point(p):
+			go_hub()
+			return
+		if flies_state == 2:
+			if R["flies_again"].has_point(p):
+				start_flies()
+			elif R["flies_hub"].has_point(p):
+				go_hub()
+			return
+		if flies_state == 1:
+			flies_tap(p)
+		return
 	if tut_visible:
 		press_pos = Vector2(-9999, -9999)
 		if growr(R["tut_btn"], 6.0).has_point(p):
@@ -1971,6 +2048,8 @@ func _drag(p):
 	hover = p
 	if OS.get_name() == "Android":
 		touch_move(p)
+	if app_screen != 1:
+		return
 	if feed_ok:
 		feed_pos = p
 	if hold == null:
@@ -1994,6 +2073,8 @@ func _release(p):
 	hover = p
 	feed_ok = false
 	feed_t = 0.0
+	if app_screen != 1:
+		return
 	if hold != null:
 		var h = hold
 		hold = null
@@ -2034,6 +2115,11 @@ func _release(p):
 
 
 func _go_back():
+	if app_screen == 2:
+		go_hub()
+		return true
+	if app_screen != 1:
+		return false
 	if tut_visible:
 		_on_tut_next()
 		return true
@@ -2043,7 +2129,9 @@ func _go_back():
 	if mode != 0:
 		set_mode(0)
 		return true
-	return false
+	save_game()
+	go_hub()
+	return true
 
 
 func _notification(what):
@@ -2053,6 +2141,8 @@ func _notification(what):
 			if _go_back():
 				return
 		get_tree().quit()
+	elif what == 1007:
+		_go_back()
 
 
 func _unhandled_input(event):
@@ -2094,7 +2184,9 @@ func _process(delta):
 		_resized()
 	update_cursor()
 	touch_update(delta)
-	if not tut_visible and mode != 3:
+	if app_screen == 2:
+		update_flies(delta)
+	if app_screen == 1 and not tut_visible and mode != 3:
 		play_time += delta
 		autosave_t += delta
 		for id in slot_cd.keys():
@@ -2116,11 +2208,12 @@ func _process(delta):
 		if autosave_t >= 5.0:
 			autosave_t = 0.0
 			save_game()
-	update_flying(delta)
-	update_resting(delta)
-	update_particles(delta)
-	update_floaters(delta)
-	update_rain_drops(delta)
+	if app_screen == 1:
+		update_flying(delta)
+		update_resting(delta)
+		update_particles(delta)
+		update_floaters(delta)
+		update_rain_drops(delta)
 	if toast_t > 0.0:
 		toast_t = max(0.0, toast_t - delta)
 	if banner_t > 0.0:
@@ -2450,32 +2543,39 @@ func _draw():
 		var k = min(1.0, shake_t / 0.25)
 		sh = Vector2(sin(t * 71.0), cos(t * 63.0)) * 7.0 * k
 	draw_set_transform(off + sh * ui_scale, 0.0, Vector2(ui_scale, ui_scale))
-	draw_sky()
-	draw_backdrop()
-	draw_star_guest()
-	draw_cultists()
-	draw_fire()
-	draw_particles_layer()
-	draw_flying_items()
-	draw_resting()
-	draw_rain_layer()
-	draw_floaters()
-	draw_hud()
-	draw_slots()
-	draw_hold()
-	if mode == 1:
-		draw_upgrades_panel()
-	elif mode == 2:
-		draw_rebirth_panel()
-	elif mode == 3:
-		draw_camp_panel()
-	if tut_visible:
-		draw_tutorial()
-	draw_banner()
-	draw_toast()
-	draw_touch_ind()
-	if flash_t > 0.0:
-		draw_rect(Rect2(0, 0, DW, DH), Color(flash_col.r, flash_col.g, flash_col.b, min(0.5, flash_t * 1.1)))
+	if app_screen == 0:
+		draw_hub()
+		draw_touch_ind()
+	elif app_screen == 2:
+		draw_flies()
+		draw_touch_ind()
+	else:
+		draw_sky()
+		draw_backdrop()
+		draw_star_guest()
+		draw_cultists()
+		draw_fire()
+		draw_particles_layer()
+		draw_flying_items()
+		draw_resting()
+		draw_rain_layer()
+		draw_floaters()
+		draw_hud()
+		draw_slots()
+		draw_hold()
+		if mode == 1:
+			draw_upgrades_panel()
+		elif mode == 2:
+			draw_rebirth_panel()
+		elif mode == 3:
+			draw_camp_panel()
+		if tut_visible:
+			draw_tutorial()
+		draw_banner()
+		draw_toast()
+		draw_touch_ind()
+		if flash_t > 0.0:
+			draw_rect(Rect2(0, 0, DW, DH), Color(flash_col.r, flash_col.g, flash_col.b, min(0.5, flash_t * 1.1)))
 	draw_set_transform(Vector2(0, 0), 0.0, Vector2(1, 1))
 
 
@@ -3890,6 +3990,32 @@ func _make_cursor_image(kind):
 
 func cursor_state_for(p):
 	# "spark" — сцена, "grab" — цель для броска, "default" — системный курсор над UI.
+	if app_screen == 0:
+		if p.x < 0.0 or p.y < 0.0 or p.x > DW or p.y > DH:
+			return "default"
+		if R.has("hub_fire") and R["hub_fire"].has_point(p):
+			return "grab"
+		if R.has("hub_flies") and R["hub_flies"].has_point(p):
+			return "grab"
+		if R.has("hub_sound") and growr(R["hub_sound"], 6.0).has_point(p):
+			return "grab"
+		return "default"
+	if app_screen == 2:
+		if p.x < 0.0 or p.y < 0.0 or p.x > DW or p.y > DH:
+			return "default"
+		if R.has("flies_back") and R["flies_back"].has_point(p):
+			return "grab"
+		if flies_state == 2:
+			if R.has("flies_again") and R["flies_again"].has_point(p):
+				return "grab"
+			if R.has("flies_hub") and R["flies_hub"].has_point(p):
+				return "grab"
+			return "default"
+		if flies_state == 1 and R.has("flies_field") and R["flies_field"].has_point(p):
+			if flies_find(p) >= 0:
+				return "grab"
+			return "spark"
+		return "default"
 	if tut_visible or mode != 0:
 		return "default"
 	if hold != null:
@@ -3969,3 +4095,495 @@ func draw_touch_ind():
 		var k = touch_fade / TOUCH_FADE
 		draw_circle(touch_pos, TOUCH_RADIUS * (0.70 + 0.30 * k), Color(1.0, 0.86, 0.50, 0.20 * k))
 		draw_arc(touch_pos, TOUCH_RADIUS * (1.0 + 0.35 * (1.0 - k)), 0.0, TAU, 28, Color(1.0, 0.90, 0.62, 0.55 * k), 2.5, true)
+# ---------------- мини-игра «Светлячки» ----------------
+
+const FLIES_TIME = 40.0
+const FLIES_BASE_SCORE = 10
+const FLIES_MAX_COMBO = 5
+const FLIES_GOLD_MULT = 3
+const FLIES_GOLD_CHANCE = 0.10
+const FLIES_CATCH_R = 38.0
+const FLIES_CAP = 9
+const FLIES_LIFE_MIN = 2.8
+const FLIES_LIFE_MAX = 4.5
+const FLIES_SPAWN_MIN = 0.40
+const FLIES_SPAWN_MAX = 0.82
+
+
+func flies_reset():
+	flies_state = 0
+	flies_time = FLIES_TIME
+	flies_score = 0
+	flies_combo = 0
+	flies_best_combo = 0
+	flies_caught = 0
+	flies_spawn_t = 0.0
+	flies_list = []
+	flies_pops = []
+	flies_new_best = false
+
+
+func start_flies():
+	flies_reset()
+	app_screen = 2
+	flies_state = 1
+	flies_time = FLIES_TIME
+	flies_spawn_t = 0.55
+	tut_visible = false
+	hold = null
+	pointer_down = false
+	feed_ok = false
+	feed_t = 0.0
+	compute_layout()
+	play("click")
+	for k in range(3):
+		spawn_firefly(false)
+	update()
+
+
+func spawn_firefly(force_gold=false):
+	var fld = R["flies_field"]
+	var m = 34.0
+	var x = fld.position.x + m + randf() * max(1.0, fld.size.x - m * 2.0)
+	var y = fld.position.y + m + randf() * max(1.0, fld.size.y - m * 2.0)
+	var ang = randf() * TAU
+	var sp = 14.0 + randf() * 26.0
+	var gold = force_gold or randf() < FLIES_GOLD_CHANCE
+	var life = FLIES_LIFE_MIN + randf() * (FLIES_LIFE_MAX - FLIES_LIFE_MIN)
+	if gold:
+		life *= 0.72
+	flies_list.append({
+		"x": x, "y": y,
+		"vx": cos(ang) * sp, "vy": sin(ang) * sp * 0.7,
+		"ph": randf() * TAU, "amp": 10.0 + randf() * 12.0,
+		"life": life, "max_life": life, "age": 0.0,
+		"gold": gold, "r": 16.0 if gold else 12.0
+	})
+
+
+func flies_bounce(f, fld, margin):
+	if float(f["x"]) < fld.position.x + margin:
+		f["x"] = fld.position.x + margin
+		f["vx"] = abs(float(f["vx"]))
+	elif float(f["x"]) > fld.end.x - margin:
+		f["x"] = fld.end.x - margin
+		f["vx"] = -abs(float(f["vx"]))
+	if float(f["y"]) < fld.position.y + margin:
+		f["y"] = fld.position.y + margin
+		f["vy"] = abs(float(f["vy"]))
+	elif float(f["y"]) > fld.end.y - margin:
+		f["y"] = fld.end.y - margin
+		f["vy"] = -abs(float(f["vy"]))
+
+
+func fly_pos(f):
+	return Vector2(float(f["x"]) + sin(t * 1.9 + float(f["ph"])) * float(f["amp"]), float(f["y"]) + cos(t * 1.4 + float(f["ph"]) * 1.3) * float(f["amp"]) * 0.72)
+
+
+func flies_find(p):
+	var best = -1
+	var bd = FLIES_CATCH_R
+	for i in range(flies_list.size()):
+		var d = p.distance_to(fly_pos(flies_list[i]))
+		if d <= bd:
+			bd = d
+			best = i
+	return best
+
+
+func flies_tap(p):
+	if flies_state != 1:
+		return false
+	var idx = flies_find(p)
+	if idx < 0:
+		return false
+	var f = flies_list[idx]
+	var gold = bool(f["gold"])
+	flies_combo = min(FLIES_MAX_COMBO, flies_combo + 1)
+	if flies_combo > flies_best_combo:
+		flies_best_combo = flies_combo
+	var gain = FLIES_BASE_SCORE * flies_combo * (FLIES_GOLD_MULT if gold else 1)
+	flies_score += gain
+	flies_caught += 1
+	var fp2 = fly_pos(f)
+	flies_pops.append({"x": fp2.x, "y": fp2.y - 8.0, "text": "+" + str(gain), "t": 0.85, "max": 0.85, "gold": gold})
+	flies_list.remove(idx)
+	if gold:
+		play("relic")
+	else:
+		play("pick")
+	return true
+
+
+func update_flies(delta):
+	for i in range(flies_pops.size() - 1, -1, -1):
+		flies_pops[i]["t"] = float(flies_pops[i]["t"]) - delta
+		if float(flies_pops[i]["t"]) <= 0.0:
+			flies_pops.remove(i)
+	if flies_state != 1:
+		return
+	flies_time = max(0.0, flies_time - delta)
+	if flies_time <= 0.0:
+		flies_finish()
+		return
+	var fld = R["flies_field"]
+	flies_spawn_t -= delta
+	var guard = 0
+	while flies_spawn_t <= 0.0 and flies_list.size() < FLIES_CAP and guard < 4:
+		spawn_firefly(false)
+		flies_spawn_t += rand_range(FLIES_SPAWN_MIN, FLIES_SPAWN_MAX)
+		guard += 1
+	if flies_list.size() >= FLIES_CAP and flies_spawn_t < 0.25:
+		flies_spawn_t = 0.25
+	for i in range(flies_list.size() - 1, -1, -1):
+		var f = flies_list[i]
+		f["age"] = float(f["age"]) + delta
+		f["life"] = float(f["life"]) - delta
+		f["x"] = float(f["x"]) + float(f["vx"]) * delta
+		f["y"] = float(f["y"]) + float(f["vy"]) * delta
+		flies_bounce(f, fld, 30.0)
+		if float(f["life"]) <= 0.0:
+			flies_list.remove(i)
+			flies_combo = 0
+
+
+func flies_finish():
+	flies_state = 2
+	flies_combo = 0
+	flies_time = 0.0
+	flies_list = []
+	if flies_score > flies_best:
+		flies_best = flies_score
+		flies_new_best = true
+	else:
+		flies_new_best = false
+	play("win")
+	save_game()
+	compute_layout()
+	update()
+
+
+func draw_flies():
+	# ночной луг: небо, звёзды, луна, холмы, трава
+	for i in range(12):
+		var k0 = float(i) / 12.0
+		var k1 = float(i + 1) / 12.0
+		var top = Color(0.030, 0.050, 0.120)
+		var bot = Color(0.075, 0.150, 0.165)
+		var col = top.linear_interpolate(bot, (k0 + k1) * 0.5)
+		draw_rect(Rect2(0, DH * k0, DW, DH * (k1 - k0) + 1.5), col)
+	for s in stars:
+		var a = (0.25 + 0.40 * (0.5 + 0.5 * sin(t * float(s["sp"]) + float(s["ph"])))) * 0.8
+		if a > 0.03:
+			draw_circle(Vector2(float(s["x"]) * DW, float(s["y"]) * DH), float(s["r"]) * 0.8, Color(0.90, 0.96, 1.0, a))
+	# луна
+	var mp = Vector2(DW * 0.84, 118.0 if not portrait_mode else 232.0)
+	draw_circle(mp, 58.0, Color(0.86, 0.90, 1.0, 0.06))
+	draw_circle(mp, 34.0, Color(0.90, 0.93, 1.0, 0.78))
+	draw_circle(mp + Vector2(-10.0, -6.0), 7.0, Color(0.80, 0.84, 0.95, 0.55))
+	draw_circle(mp + Vector2(12.0, 9.0), 5.0, Color(0.80, 0.84, 0.95, 0.50))
+	draw_circle(mp + Vector2(-4.0, 15.0), 4.0, Color(0.80, 0.84, 0.95, 0.45))
+	var fg = float(R["flies_ground"])
+	# дальние холмы
+	draw_colored_polygon(PoolVector2Array([Vector2(0, fg - 34.0), Vector2(DW * 0.18, fg - 76.0), Vector2(DW * 0.40, fg - 30.0), Vector2(DW * 0.68, fg - 82.0), Vector2(DW, fg - 36.0), Vector2(DW, fg + 4.0), Vector2(0, fg + 4.0)]), Color(0.045, 0.085, 0.105))
+	# ближние холмы
+	draw_colored_polygon(PoolVector2Array([Vector2(0, fg - 8.0), Vector2(DW * 0.24, fg - 40.0), Vector2(DW * 0.52, fg - 10.0), Vector2(DW * 0.80, fg - 46.0), Vector2(DW, fg - 12.0), Vector2(DW, fg + 10.0), Vector2(0, fg + 10.0)]), Color(0.055, 0.110, 0.095))
+	# земля
+	draw_rect(Rect2(0, fg, DW, max(1.0, DH - fg + 2.0)), Color(0.030, 0.060, 0.058))
+	# травинки
+	for gi in range(46):
+		var gx = (float(gi) + 0.5) / 46.0 * DW + sin(float(gi) * 7.3) * 9.0
+		var gh = 16.0 + 16.0 * abs(sin(float(gi) * 2.7))
+		var sway2 = sin(t * 1.4 + float(gi) * 0.6) * 4.0
+		draw_line(Vector2(gx, fg + 6.0), Vector2(gx + sway2, fg + 6.0 - gh), Color(0.10, 0.22, 0.16, 0.85), 2.4, true)
+	# тёплые пятна света на траве
+	for gi2 in range(5):
+		var lx = DW * (0.12 + 0.19 * float(gi2)) + sin(t * 0.7 + float(gi2) * 2.1) * 30.0
+		draw_circle(Vector2(lx, fg + 22.0), 30.0, Color(0.65, 0.95, 0.45, 0.035))
+	# мягкая рамка поля
+	var fld = R["flies_field"]
+	rrb(fld.position.x, fld.position.y, fld.size.x, fld.size.y, 22.0, Color(0.05, 0.11, 0.13, 0.10), Color(0.62, 0.95, 0.60, 0.16), 2.0)
+	# светлячки
+	for fi in range(flies_list.size()):
+		var f = flies_list[fi]
+		var p = fly_pos(f)
+		var age = float(f["age"])
+		var life = float(f["life"])
+		var fade = clamp(age / 0.28, 0.0, 1.0) * clamp(life / 0.42, 0.0, 1.0)
+		var gold = bool(f["gold"])
+		var rr0 = float(f["r"]) * (0.86 + 0.14 * sin(t * 5.0 + float(f["ph"])))
+		# след
+		var tail = Vector2(float(f["vx"]), float(f["vy"])) * 0.55
+		draw_line(p, p - tail, Color(1.0, 0.90, 0.45, 0.16 * fade), rr0 * 0.9, true)
+		if gold:
+			draw_circle(p, rr0 * 4.6, Color(1.0, 0.74, 0.22, 0.08 * fade))
+			draw_circle(p, rr0 * 2.9, Color(1.0, 0.82, 0.34, 0.16 * fade))
+			draw_circle(p, rr0 * 1.8, Color(1.0, 0.88, 0.46, 0.30 * fade))
+			draw_circle(p, rr0 * 1.05, Color(1.0, 0.94, 0.64, 0.92 * fade))
+			draw_spark(p.x, p.y, rr0 * 1.95, Color(1.0, 0.96, 0.74, 0.9 * fade))
+		else:
+			draw_circle(p, rr0 * 4.4, Color(0.72, 1.0, 0.50, 0.07 * fade))
+			draw_circle(p, rr0 * 2.7, Color(0.78, 1.0, 0.56, 0.13 * fade))
+			draw_circle(p, rr0 * 1.65, Color(0.86, 1.0, 0.62, 0.26 * fade))
+			draw_circle(p, rr0 * 0.95, Color(0.95, 1.0, 0.74, 0.95 * fade))
+			var wa = 0.35 + 0.55 * abs(sin(t * 15.0 + float(f["ph"])))
+			draw_circle(p + Vector2(-rr0 * 0.95, -rr0 * 0.85), rr0 * 0.6 * wa, Color(0.84, 1.0, 0.82, 0.30 * fade))
+			draw_circle(p + Vector2(rr0 * 0.95, -rr0 * 0.85), rr0 * 0.6 * wa, Color(0.84, 1.0, 0.82, 0.30 * fade))
+		# тающая дуга жизни
+		var lk = clamp(life / float(f["max_life"]), 0.0, 1.0)
+		if lk < 0.985:
+			draw_arc(p, rr0 * 2.1, -PI * 0.5, -PI * 0.5 + TAU * lk, 20, Color(0.90, 1.0, 0.66, 0.22 * fade), 2.0, true)
+	# всплывающие очки
+	for pi in range(flies_pops.size()):
+		var pop = flies_pops[pi]
+		var pk = clamp(float(pop["t"]) / float(pop["max"]), 0.0, 1.0)
+		var pp = Vector2(float(pop["x"]), float(pop["y"]) - (1.0 - pk) * 46.0)
+		var pcol = GOLD if bool(pop["gold"]) else Color(0.86, 1.0, 0.64)
+		draw_arc(pp, 16.0 + (1.0 - pk) * 52.0, 0.0, TAU, 24, Color(pcol.r, pcol.g, pcol.b, 0.42 * pk), 3.0, true)
+		var pl = String(pop["text"])
+		var fs = fit_sz(pl, 300.0, 19, 14, true)
+		txtc(pp.x + 1.5, pp.y + 1.5, pl, fs, Color(0.0, 0.0, 0.0, 0.5 * pk), true)
+		txtc(pp.x, pp.y, pl, fs, Color(pcol.r, pcol.g, pcol.b, pk), true)
+	# ---- HUD ----
+	var hh = 72.0 if not portrait_mode else 160.0
+	draw_rect(Rect2(0, 0, DW, hh), Color(0.025, 0.035, 0.070, 0.80))
+	draw_line(Vector2(0, hh), Vector2(DW, hh), Color(0.62, 0.95, 0.60, 0.20), 2.0)
+	# кнопка «назад» в ОЧАГ
+	var bb = R["flies_back"]
+	var bhot = growr(bb, 5.0).has_point(hover)
+	rrb(bb.position.x, bb.position.y, bb.size.x, bb.size.y, 15.0, Color(0.10, 0.09, 0.16, 0.95), Color(1.0, 0.80, 0.32, 0.95 if bhot else 0.55), 2.5)
+	var bcy = bb.position.y + bb.size.y * 0.5
+	draw_line(Vector2(bb.position.x + 28.0, bcy), Vector2(bb.position.x + 16.0, bcy - 8.0), CREAM, 3.2, true)
+	draw_line(Vector2(bb.position.x + 28.0, bcy), Vector2(bb.position.x + 16.0, bcy + 8.0), CREAM, 3.2, true)
+	txtl(bb.position.x + 40.0, bcy, "ОЧАГ", FONT_MED, CREAM, true)
+	# счёт
+	var sc = R["flies_score_chip"]
+	rrb(sc.position.x, sc.position.y, sc.size.x, sc.size.y, 15.0, Color(0.10, 0.09, 0.16, 0.95), Color(1.0, 0.80, 0.32, 0.55), 2.5)
+	txtl(sc.position.x + 16.0, sc.position.y + sc.size.y * 0.5, "СЧЁТ", FONT_SMALL, Color(0.72, 0.66, 0.62), false)
+	txtr(sc.end.x - 16.0, sc.position.y + sc.size.y * 0.5, fmt_int(flies_score), FONT_BIG, CREAM, true)
+	# таймер
+	var tr = R["flies_timer"]
+	var tk = clamp(flies_time / FLIES_TIME, 0.0, 1.0)
+	rr(tr.position.x, tr.position.y, tr.size.x, tr.size.y, tr.size.y * 0.5, Color(0.0, 0.0, 0.0, 0.42))
+	var tcol = Color(0.56, 0.92, 0.52)
+	if tk < 0.5:
+		tcol = Color(1.0, 0.78, 0.32)
+	if tk < 0.2:
+		tcol = Color(0.94, 0.36, 0.28)
+	var tw = max(0.0, (tr.size.x - 8.0) * tk)
+	if tw > 1.0:
+		rr(tr.position.x + 4.0, tr.position.y + 4.0, tw, tr.size.y - 8.0, (tr.size.y - 8.0) * 0.5, tcol)
+	var tstr = str(int(ceil(flies_time))) + " с"
+	txtc(tr.position.x + tr.size.x * 0.5 + 1.0, tr.position.y + tr.size.y * 0.5 + 1.0, tstr, FONT_SMALL, Color(0.0, 0.0, 0.0, 0.55), true)
+	txtc(tr.position.x + tr.size.x * 0.5, tr.position.y + tr.size.y * 0.5, tstr, FONT_SMALL, CREAM, true)
+	# серия
+	if flies_combo >= 2 and flies_state == 1:
+		var cr = R["flies_combo"]
+		var cpl = 0.5 + 0.5 * sin(t * 7.0)
+		rr(cr.position.x - 3.0, cr.position.y - 3.0, cr.size.x + 6.0, cr.size.y + 6.0, cr.size.y * 0.5 + 3.0, Color(1.0, 0.86, 0.45, 0.10 + 0.12 * cpl))
+		rrb(cr.position.x, cr.position.y, cr.size.x, cr.size.y, cr.size.y * 0.5, Color(1.0, 0.76, 0.30, 0.96), INK, 2.5)
+		txtc(cr.position.x + cr.size.x * 0.5, cr.position.y + cr.size.y * 0.5 - 1.0, "СЕРИЯ ×" + str(flies_combo), FONT_MED, INK, true)
+	if flies_state == 2:
+		draw_flies_results()
+
+
+func draw_flies_results():
+	draw_rect(Rect2(0, 0, DW, DH), Color(0.02, 0.03, 0.07, 0.74))
+	var pr = R["flies_panel"]
+	var px = pr.position.x
+	var py = pr.position.y
+	var pw = pr.size.x
+	var ph = pr.size.y
+	var cx = px + pw * 0.5
+	rr(px - 8.0, py + 10.0, pw + 16.0, ph, 34.0, Color(0.0, 0.0, 0.0, 0.35))
+	rrb(px, py, pw, ph, 28.0, Color(0.105, 0.080, 0.175, 0.98), Color(1.0, 0.80, 0.32, 0.92), 4.5)
+	rr(px + 12.0, py + 12.0, pw - 24.0, ph * 0.40, 20.0, Color(1.0, 0.62, 0.24, 0.06))
+	txtc(cx, py + 56.0, "РАУНД ОКОНЧЕН", FONT_BIG, GOLD, true)
+	var sub = "Новый рекорд!" if flies_new_best else "Лучший счёт: " + fmt_int(flies_best)
+	txtc(cx, py + 98.0, sub, FONT_MED, Color(0.86, 1.0, 0.64) if flies_new_best else Color(0.80, 0.73, 0.68), flies_new_best)
+	txtc(cx, py + 140.0, "ОЧКОВ ЗА РАУНД", FONT_SMALL, Color(0.66, 0.60, 0.58), false)
+	txtc(cx + 2.0, py + 180.0, fmt_int(flies_score), FONT_BIG, Color(0.0, 0.0, 0.0, 0.45), true)
+	txtc(cx, py + 178.0, fmt_int(flies_score), FONT_BIG, CREAM, true)
+	txtc(cx, py + 226.0, "Поймано светлячков: " + str(flies_caught), FONT_SMALL, Color(0.86, 0.80, 0.72), false)
+	var comboline = "Лучшая серия: ×" + str(max(1, flies_best_combo)) if flies_caught > 0 else "Лучшая серия: —"
+	txtc(cx, py + 252.0, comboline, FONT_SMALL, Color(0.86, 0.80, 0.72), false)
+	txtc(cx, py + 278.0, "Лучший счёт: " + fmt_int(flies_best), FONT_SMALL, Color(1.0, 0.82, 0.38), true)
+	draw_camp_take_btn(R["flies_again"], "ЕЩЁ РАЗ", growr(R["flies_again"], 6.0).has_point(hover))
+	var hb = R["flies_hub"]
+	var hhot = growr(hb, 6.0).has_point(hover)
+	rrb(hb.position.x, hb.position.y, hb.size.x, hb.size.y, hb.size.y * 0.34, Color(0.14, 0.11, 0.20, 0.96), Color(1.0, 0.80, 0.32, 0.92 if hhot else 0.50), 3.0)
+	txtc(hb.position.x + hb.size.x * 0.5, hb.position.y + hb.size.y * 0.5 - 1.0, "В ОЧАГ", FONT_MED, CREAM, true)
+# ---------------- лаунчер «ОЧАГ» ----------------
+
+func start_fire():
+	# Вход в «Огонёк»: при первом запуске открываем обучение, иначе — костёр (или привал).
+	app_screen = 1
+	hold = null
+	pointer_down = false
+	feed_ok = false
+	feed_t = 0.0
+	flies_list = []
+	flies_pops = []
+	flies_state = 0
+	if not tut_done:
+		tut_visible = true
+		tut_page = 0
+	else:
+		tut_visible = false
+	play("click")
+	compute_layout()
+	update()
+
+
+func go_hub():
+	save_game()
+	app_screen = 0
+	hold = null
+	pointer_down = false
+	feed_ok = false
+	feed_t = 0.0
+	tut_visible = false
+	pending_rebirth = false
+	flies_list = []
+	flies_pops = []
+	flies_state = 0
+	play("click")
+	compute_layout()
+	update()
+
+
+func draw_hub():
+	# Ночной фон лаунчера: градиент, звёзды, тёплое зарево у земли.
+	for i in range(12):
+		var k0 = float(i) / 12.0
+		var k1 = float(i + 1) / 12.0
+		var c0 = Color(0.045, 0.035, 0.105).linear_interpolate(Color(0.135, 0.080, 0.210), (k0 + k1) * 0.5)
+		draw_rect(Rect2(0, DH * k0, DW, DH * (k1 - k0) + 1.5), c0)
+	for s in stars:
+		var a = (0.30 + 0.40 * (0.5 + 0.5 * sin(t * float(s["sp"]) + float(s["ph"])))) * 0.85
+		if a > 0.03:
+			draw_circle(Vector2(float(s["x"]) * DW, float(s["y"]) * DH), float(s["r"]), Color(1.0, 0.95, 0.82, a))
+	# тёплое зарево под карточками
+	var glow_c = Vector2(DW * 0.5, DH * 0.86)
+	for gi in range(4):
+		var gr = min(DW, DH) * (0.22 + 0.13 * float(gi))
+		draw_circle(glow_c, gr, Color(1.0, 0.48, 0.18, 0.045))
+	# холмы внизу
+	var hill_h = 96.0 if not portrait_mode else 140.0
+	draw_colored_polygon(PoolVector2Array([
+		Vector2(0, DH - hill_h * 0.55), Vector2(DW * 0.22, DH - hill_h),
+		Vector2(DW * 0.46, DH - hill_h * 0.52), Vector2(DW * 0.72, DH - hill_h * 1.05),
+		Vector2(DW, DH - hill_h * 0.6), Vector2(DW, DH), Vector2(0, DH)
+	]), Color(0.060, 0.042, 0.110))
+	# заголовок
+	var title = "ОЧАГ"
+	var ty = 56.0 if not portrait_mode else 116.0
+	txtc(DW * 0.5 + 2.0, ty + 3.0, title, FONT_BIG, Color(0.0, 0.0, 0.0, 0.45), true)
+	txtc(DW * 0.5, ty, title, FONT_BIG, CREAM, true)
+	# орнамент под заголовком
+	var oy = ty + 26.0
+	var hw = 120.0
+	draw_line(Vector2(DW * 0.5 - hw, oy), Vector2(DW * 0.5 - 16.0, oy), Color(1.0, 0.80, 0.32, 0.75), 2.0, true)
+	draw_line(Vector2(DW * 0.5 + 16.0, oy), Vector2(DW * 0.5 + hw, oy), Color(1.0, 0.80, 0.32, 0.75), 2.0, true)
+	draw_spark(DW * 0.5, oy, 9.0, GOLD)
+	# подзаголовок
+	var sy = oy + 22.0
+	txtc(DW * 0.5, sy, "два тёплых огонька на ночь", FONT_SMALL, Color(0.80, 0.72, 0.68), false)
+	# карточки игр
+	draw_hub_card(R["hub_fire"], 0, R["hub_fire"].has_point(hover))
+	draw_hub_card(R["hub_flies"], 1, R["hub_flies"].has_point(hover))
+	# звук
+	var sb = R["hub_sound"]
+	var shov = growr(sb, 6.0).has_point(hover)
+	rrb(sb.position.x, sb.position.y, sb.size.x, sb.size.y, 14.0, Color(0.10, 0.075, 0.14, 0.94), Color(1.0, 0.80, 0.32, 0.90 if shov else 0.55), 2.5)
+	draw_speaker(sb.position.x + sb.size.x * 0.5, sb.position.y + sb.size.y * 0.5, 13.0, CREAM if not muted else MUTED, muted)
+	# нижняя подсказка
+	var fy = DH - 44.0 if not portrait_mode else DH - 96.0
+	txtc(DW * 0.5, fy, "Выбери игру — прогресс и рекорды сохраняются", FONT_SMALL, Color(0.62, 0.55, 0.56), false)
+
+
+func draw_hub_card(rect, kind, hot):
+	var x = rect.position.x
+	var y = rect.position.y
+	var w = rect.size.x
+	var h = rect.size.y
+	if hot:
+		rr(x - 7.0, y - 7.0, w + 14.0, h + 14.0, 29.0, Color(1.0, 0.82, 0.40, 0.16))
+	rr(x, y + 6.0, w, h, 22.0, Color(0.0, 0.0, 0.0, 0.34))
+	rrb(x, y, w, h, 22.0, Color(0.115, 0.082, 0.175) if kind == 0 else Color(0.075, 0.100, 0.170), Color(1.0, 0.80, 0.32) if hot else Color(0.42, 0.32, 0.46), 4.0 if hot else 2.5)
+	# внутреннее свечение сверху
+	rr(x + 8.0, y + 8.0, w - 16.0, h * 0.42, 16.0, Color(1.0, 0.60, 0.24, 0.07) if kind == 0 else Color(0.55, 0.95, 0.55, 0.06))
+	var cx = x + w * 0.5
+	var s = min(w, h) * 0.115
+	var ic_y = y + h * 0.265
+	draw_hub_icon(kind, Vector2(cx, ic_y), s)
+	var nm = "ОГОНЁК" if kind == 0 else "СВЕТЛЯЧКИ"
+	txtc(cx + 1.5, y + h * 0.515 + 2.0, nm, FONT_BIG, Color(0.0, 0.0, 0.0, 0.40), true)
+	txtc(cx, y + h * 0.515, nm, FONT_BIG, CREAM if kind == 0 else Color(0.86, 1.0, 0.70), true)
+	var desc = "Костёр, 12 видов топлива, дары привала и Солнце" if kind == 0 else "40 секунд, чтобы наловить светлячков и собрать серию"
+	draw_wrapped(x + 26.0, y + h * 0.575, w - 52.0, desc, FONT_SMALL, Color(0.80, 0.72, 0.70), false, 20.0, 1)
+	# рекорд
+	var gy_s = y + h * 0.745
+	if kind == 0:
+		var rec = "Рекорд жары: " + fmt_int(int(floor(max_heat_ever)))
+		var rec2 = "Возрождений: " + str(reborn_count) + "   ·   Звёзд поймано: " + str(stars_caught)
+		rr(x + 26.0, gy_s - 30.0, w - 52.0, 58.0, 14.0, Color(0.0, 0.0, 0.0, 0.22))
+		txtc(cx, gy_s - 13.0, rec, FONT_SMALL, GOLD, true)
+		txtc(cx, gy_s + 13.0, rec2, FONT_SMALL, Color(0.78, 0.70, 0.68), false)
+	else:
+		var recf = "Лучший счёт: " + str(flies_best)
+		rr(x + 26.0, gy_s - 30.0, w - 52.0, 58.0, 14.0, Color(0.0, 0.0, 0.0, 0.22))
+		txtc(cx, gy_s - 13.0, recf, FONT_SMALL, Color(0.86, 1.0, 0.70), true)
+		txtc(cx, gy_s + 13.0, "лови в воздухе · серия до ×5", FONT_SMALL, Color(0.78, 0.70, 0.68), false)
+	# кнопка
+	draw_camp_take_btn(Rect2(cx - 104.0, y + h - 78.0, 208.0, 50.0), "ИГРАТЬ", hot)
+
+
+func draw_hub_icon(kind, c, s):
+	if kind == 0:
+		# маленький костёр: свечение, языки пламени, брёвна
+		draw_circle(c + Vector2(0.0, s * 0.35), s * 1.75, Color(1.0, 0.50, 0.16, 0.10))
+		draw_circle(c + Vector2(0.0, s * 0.35), s * 1.20, Color(1.0, 0.58, 0.20, 0.13))
+		var by = c.y + s * 1.05
+		var sway = sin(t * 3.1) * s * 0.16
+		draw_flame_layer(c.x, by, s * 1.30, s * 2.05, sway * 1.1, FLAME_RED, 12)
+		draw_flame_layer(c.x, by, s * 1.00, s * 1.68, -sway * 0.7, FLAME_ORG, 12)
+		draw_flame_layer(c.x, by, s * 0.68, s * 1.26, sway * 0.9, FLAME_YEL, 10)
+		draw_flame_layer(c.x, by, s * 0.40, s * 0.86, -sway * 0.5, FLAME_CORE, 10)
+		# брёвна
+		draw_line(c + Vector2(-s * 1.05, s * 1.12), c + Vector2(s * 0.92, s * 0.90), Color(0.09, 0.07, 0.10), s * 0.42, true)
+		draw_line(c + Vector2(-s * 1.05, s * 1.12), c + Vector2(s * 0.92, s * 0.90), Color(0.50, 0.31, 0.19), s * 0.26, true)
+		draw_line(c + Vector2(s * 1.05, s * 1.12), c + Vector2(-s * 0.92, s * 0.90), Color(0.09, 0.07, 0.10), s * 0.42, true)
+		draw_line(c + Vector2(s * 1.05, s * 1.12), c + Vector2(-s * 0.92, s * 0.90), Color(0.44, 0.27, 0.16), s * 0.26, true)
+		# искры
+		for k in range(4):
+			var ph = t * 1.3 + float(k) * 1.7
+			var sx = c.x + sin(ph * 1.4 + float(k)) * s * (0.55 + 0.22 * float(k))
+			var sy = c.y - s * (0.55 + 0.28 * float(k)) - fmod(t * s * 0.9 + float(k) * 17.0, s * 0.35)
+			draw_circle(Vector2(sx, sy), s * 0.09, Color(1.0, 0.84, 0.36, 0.85))
+	else:
+		# светлячки: мягкие огоньки с ореолами и крыльями
+		draw_circle(c, s * 1.8, Color(0.60, 1.0, 0.55, 0.07))
+		draw_circle(c, s * 1.15, Color(0.72, 1.0, 0.60, 0.10))
+		var fp = [Vector2(-0.72, -0.30), Vector2(0.62, -0.62), Vector2(0.10, 0.42), Vector2(-0.38, 0.86), Vector2(0.98, 0.30)]
+		var fr = [0.34, 0.26, 0.30, 0.20, 0.16]
+		var fg = [false, true, false, false, false]
+		for k in range(fp.size()):
+			var ph2 = t * 2.1 + float(k) * 1.9
+			var pv = fp[k]
+			var p = c + Vector2(pv.x * s + sin(ph2 * 0.7) * s * 0.10, pv.y * s + cos(ph2 * 0.9) * s * 0.12)
+			var rr0 = s * float(fr[k]) * (1.15 + 0.12 * sin(ph2 * 2.0))
+			if bool(fg[k]):
+				draw_circle(p, rr0 * 3.2, Color(1.0, 0.82, 0.30, 0.10))
+				draw_circle(p, rr0 * 2.1, Color(1.0, 0.86, 0.40, 0.20))
+				draw_circle(p, rr0 * 1.5, Color(1.0, 0.90, 0.50, 0.34))
+				draw_circle(p, rr0, Color(1.0, 0.94, 0.62, 0.98))
+				draw_spark(p.x, p.y, rr0 * 1.7, Color(1.0, 0.96, 0.72, 0.9))
+			else:
+				draw_circle(p, rr0 * 3.4, Color(0.72, 1.0, 0.55, 0.09))
+				draw_circle(p, rr0 * 2.0, Color(0.78, 1.0, 0.60, 0.17))
+				draw_circle(p, rr0 * 1.35, Color(0.84, 1.0, 0.62, 0.32))
+				draw_circle(p, rr0, Color(0.93, 1.0, 0.72, 0.98))
+				var wa = sin(ph2 * 6.0) * 0.35 + 0.55
+				draw_circle(p + Vector2(-rr0 * 1.0, -rr0 * 0.9), rr0 * 0.55 * wa, Color(0.80, 1.0, 0.80, 0.35))
+				draw_circle(p + Vector2(rr0 * 1.0, -rr0 * 0.9), rr0 * 0.55 * wa, Color(0.80, 1.0, 0.80, 0.35))

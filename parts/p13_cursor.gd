@@ -86,6 +86,32 @@ func _make_cursor_image(kind):
 
 func cursor_state_for(p):
 	# "spark" — сцена, "grab" — цель для броска, "default" — системный курсор над UI.
+	if app_screen == 0:
+		if p.x < 0.0 or p.y < 0.0 or p.x > DW or p.y > DH:
+			return "default"
+		if R.has("hub_fire") and R["hub_fire"].has_point(p):
+			return "grab"
+		if R.has("hub_flies") and R["hub_flies"].has_point(p):
+			return "grab"
+		if R.has("hub_sound") and growr(R["hub_sound"], 6.0).has_point(p):
+			return "grab"
+		return "default"
+	if app_screen == 2:
+		if p.x < 0.0 or p.y < 0.0 or p.x > DW or p.y > DH:
+			return "default"
+		if R.has("flies_back") and R["flies_back"].has_point(p):
+			return "grab"
+		if flies_state == 2:
+			if R.has("flies_again") and R["flies_again"].has_point(p):
+				return "grab"
+			if R.has("flies_hub") and R["flies_hub"].has_point(p):
+				return "grab"
+			return "default"
+		if flies_state == 1 and R.has("flies_field") and R["flies_field"].has_point(p):
+			if flies_find(p) >= 0:
+				return "grab"
+			return "spark"
+		return "default"
 	if tut_visible or mode != 0:
 		return "default"
 	if hold != null:
